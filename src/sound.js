@@ -1,18 +1,21 @@
-// Authentic Chess.com-style layered wooden WebAudio sound effects + Korean Coach Voice (TTS) engine.
+// Authentic Chess.com-style layered wooden WebAudio sound effects + WebAudio Neural Studio Voice Player.
 
 let ctx = null;
 let master = null;
+let voiceGain = null;
 let enabled = true;
 let voiceEnabled = true;
 let audioUnlocked = false;
-let speechUnlocked = false;
 
-let cachedVoices = [];
-let activeUtterance = null; // retained at module scope so Chrome/WebKit GC never drops onend
+const VOICE_BASE = `${import.meta.env?.BASE_URL || './'}voice/`;
+const voiceBufferCache = new Map();
+const voicePendingCache = new Map();
+
+let activeSource = null;
+let activeAudio = null;
 let activeEndCb = null;
 let fallbackTimer = null;
-let startFallbackTimer = null;
-let speakDelayTimer = null;
+let speaking = false;
 let speakSeq = 0;
 
 export const setSound = (on) => { enabled = !!on; };
@@ -23,7 +26,7 @@ export function setVoice(on) {
   if (!voiceEnabled) stopVoice();
 }
 export const isVoiceEnabled = () => voiceEnabled;
-export const isSpeaking = () => Boolean(activeUtterance);
+export const isSpeaking = () => speaking;
 
 const hasWindow = () => typeof window !== 'undefined';
 
@@ -36,6 +39,9 @@ function ac() {
     master = ctx.createGain();
     master.gain.value = 0.88;
     master.connect(ctx.destination);
+    voiceGain = ctx.createGain();
+    voiceGain.gain.value = 0.98;
+    voiceGain.connect(ctx.destination);
   }
   if (ctx.state === 'suspended') {
     ctx.resume().catch(() => {});
@@ -48,27 +54,20 @@ function out() {
   return c ? (master || c.destination) : null;
 }
 
-function refreshVoices() {
-  if (!hasWindow() || !('speechSynthesis' in window)) return [];
-  try {
-    const list = window.speechSynthesis.getVoices();
-    if (list && list.length) cachedVoices = list;
-  } catch { /* ignore */ }
-  return cachedVoices;
-}
-
-if (hasWindow() && 'speechSynthesis' in window) {
-  refreshVoices();
-  try {
-    window.speechSynthesis.addEventListener?.('voiceschanged', refreshVoices);
-  } catch {
-    window.speechSynthesis.onvoiceschanged = refreshVoices;
+function voiceOut() {
+  const c = ac();
+  if (!c) return null;
+  if (!voiceGain) {
+    voiceGain = c.createGain();
+    voiceGain.gain.value = 0.98;
+    voiceGain.connect(c.destination);
   }
+  return voiceGain;
 }
 
 /**
- * Unlock WebAudio + Web Speech API inside a synchronous user gesture (pointerdown / click)
- * so iOS Safari and Android Chrome allow async playback after Stockfish finishes thinking.
+ * Unlock the shared WebAudio AudioContext inside a synchronous user gesture (pointerdown / click)
+ * so iOS Safari and Android Chrome allow async sound & studio voice playback after Stockfish thinks.
  */
 export function unlockAudio() {
   if (!hasWindow()) return;
@@ -81,21 +80,6 @@ export function unlockAudio() {
       src.connect(out());
       src.start(0);
       audioUnlocked = true;
-    }
-  } catch { /* ignore */ }
-
-  try {
-    if (!speechUnlocked && 'speechSynthesis' in window) {
-      speechUnlocked = true;
-      refreshVoices();
-      const synth = window.speechSynthesis;
-      if (!synth.speaking && !synth.pending) {
-        const u = new SpeechSynthesisUtterance(' ');
-        u.lang = 'ko-KR';
-        u.volume = 0;
-        u.rate = 2;
-        synth.speak(u);
-      }
     }
   } catch { /* ignore */ }
 }
@@ -509,118 +493,113 @@ export function chessTextForSpeech(text) {
   return s;
 }
 
-const MALE_VOICE_RE = /injoon|minsu|minsoo|joon|male|남성|진호|민수/i;
-const FEMALE_VOICE_RE = /sunhi|yuna|sora|seohyeon|female|여성|유나|소라|서현/i;
+// ---------------------------------------------------------------------------
+// WebAudio Neural Studio Coach Voice Clip Player
+// ---------------------------------------------------------------------------
 
-function selectCoachVoice(coachKey) {
-  const voices = refreshVoices();
-  const koVoices = voices.filter((v) => (
-    (v.lang && /^ko([-_]|$)/i.test(v.lang)) || /korean|한국어/i.test(v.name || '')
-  ));
+function voiceClipKey(coachKey, voiceId) {
+  return `${coachKey || 'jun'}/${voiceId}`;
+}
 
-  if (!koVoices.length) {
-    return {
-      voice: null,
-      pitch: coachKey === 'sora' ? 1.14 : 0.91,
-      rate: coachKey === 'sora' ? 1.05 : 1.03,
-    };
+function voiceClipUrl(coachKey, voiceId) {
+  return `${VOICE_BASE}${coachKey || 'jun'}/${voiceId}.mp3`;
+}
+
+function decodeAudioBuffer(c, arrayBuffer) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const ok = (buf) => { if (!settled) { settled = true; resolve(buf); } };
+    const fail = (err) => { if (!settled) { settled = true; reject(err); } };
+    try {
+      const p = c.decodeAudioData(arrayBuffer, ok, fail);
+      if (p && typeof p.then === 'function') p.then(ok, fail);
+    } catch (err) {
+      fail(err);
+    }
+  });
+}
+
+function loadVoiceBuffer(coachKey, voiceId, audioCtx) {
+  const key = voiceClipKey(coachKey, voiceId);
+  if (voiceBufferCache.has(key)) {
+    return Promise.resolve(voiceBufferCache.get(key));
   }
-
-  // Rank higher-quality / natural voices first
-  const score = (v) => {
-    let pts = 0;
-    const n = v.name || '';
-    if (/natural|neural|online|premium|enhanced/i.test(n)) pts += 4;
-    if (/google|microsoft|yuna|sunhi|injoon|sora/i.test(n)) pts += 3;
-    if (!v.localService) pts += 1;
-    return pts;
-  };
-  const sorted = [...koVoices].sort((a, b) => score(b) - score(a));
-
-  if (coachKey === 'sora') {
-    const fem = sorted.find((v) => FEMALE_VOICE_RE.test(v.name || ''));
-    const nonMale = sorted.find((v) => !MALE_VOICE_RE.test(v.name || ''));
-    const chosen = fem || nonMale || sorted[0];
-    const sharedWithJun = sorted.length === 1;
-    return {
-      voice: chosen,
-      pitch: sharedWithJun || !fem ? 1.14 : 1.08,
-      rate: 1.05,
-    };
+  if (voicePendingCache.has(key)) {
+    return voicePendingCache.get(key);
   }
-
-  // coachKey === 'jun'
-  const male = sorted.find((v) => MALE_VOICE_RE.test(v.name || ''));
-  if (male) {
-    return { voice: male, pitch: 0.96, rate: 1.03 };
-  }
-  // If multiple ko voices exist without gender tags, pick an alternate voice from Sora's top choice if quality is close
-  const chosen = sorted.length > 1 && !FEMALE_VOICE_RE.test(sorted[1].name || '') ? sorted[1] : sorted[0];
-  return {
-    voice: chosen,
-    pitch: 0.90,
-    rate: 1.03,
-  };
+  const url = voiceClipUrl(coachKey, voiceId);
+  const pending = fetch(url)
+    .then((res) => {
+      if (!res.ok) throw new Error(`Voice clip HTTP ${res.status}: ${url}`);
+      return res.arrayBuffer();
+    })
+    .then((arr) => decodeAudioBuffer(audioCtx, arr))
+    .then((buf) => {
+      voiceBufferCache.set(key, buf);
+      return buf;
+    })
+    .finally(() => {
+      voicePendingCache.delete(key);
+    });
+  voicePendingCache.set(key, pending);
+  return pending;
 }
 
 export function stopVoice() {
   speakSeq++;
-  if (speakDelayTimer) {
-    clearTimeout(speakDelayTimer);
-    speakDelayTimer = null;
-  }
-  if (startFallbackTimer) {
-    clearTimeout(startFallbackTimer);
-    startFallbackTimer = null;
-  }
+  speaking = false;
   if (fallbackTimer) {
     clearTimeout(fallbackTimer);
     fallbackTimer = null;
   }
-  activeUtterance = null;
-  const endCb = activeEndCb;
-  activeEndCb = null;
-  if (hasWindow() && 'speechSynthesis' in window) {
+  if (activeSource) {
+    const src = activeSource;
+    activeSource = null;
+    try { src.onended = null; } catch { /* ignore */ }
+    try { src.stop(0); } catch { /* ignore */ }
+    try { src.disconnect(); } catch { /* ignore */ }
+  }
+  if (activeAudio) {
+    const el = activeAudio;
+    activeAudio = null;
     try {
-      window.speechSynthesis.cancel();
+      el.onplay = null;
+      el.onended = null;
+      el.onerror = null;
+      el.pause();
+      el.currentTime = 0;
     } catch { /* ignore */ }
   }
+  const endCb = activeEndCb;
+  activeEndCb = null;
   if (endCb) {
     try { endCb(); } catch { /* ignore */ }
   }
 }
 
 /**
- * Speak a coaching line in natural Korean TTS.
- * Always cancels any previous utterance so rapid moves never build a laggy queue,
- * and guarantees `onEnd` fires even if mobile Chrome/Safari drops `onend`.
+ * Play a pre-generated neural studio Korean voice clip via WebAudio (`AudioBufferSourceNode`).
+ * Reuses the shared AudioContext unlocked by `unlockAudio()`, caches decoded buffers for 0ms
+ * repeat latency, cancels any active/in-flight playback via monotonic `speakSeq`, and never
+ * falls back to robotic `window.speechSynthesis`.
  */
-export function speakCoach(text, { coachKey = 'jun', onStart, onEnd } = {}) {
-  if (!voiceEnabled || !text || !hasWindow() || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+export function speakCoach(_text, { coachKey = 'jun', voiceId = null, onStart, onEnd } = {}) {
+  if (!voiceEnabled || !voiceId || typeof voiceId !== 'string' || !hasWindow()) {
     return false;
   }
-  const clean = chessTextForSpeech(text);
-  if (!clean) return false;
 
-  let synth;
-  try {
-    synth = window.speechSynthesis;
-  } catch {
+  const c = ac();
+  const canWebAudio = Boolean(c && typeof c.decodeAudioData === 'function' && typeof fetch === 'function');
+  const canHtmlAudio = typeof Audio !== 'undefined';
+  if (!canWebAudio && !canHtmlAudio) {
     return false;
   }
-  if (!synth) return false;
 
-  const wasActive = Boolean(activeUtterance || synth.speaking || synth.pending);
   stopVoice();
 
+  const coach = coachKey || 'jun';
   const seq = ++speakSeq;
-  const { voice, pitch, rate } = selectCoachVoice(coachKey);
-  const u = new SpeechSynthesisUtterance(clean);
-  u.lang = voice?.lang || 'ko-KR';
-  if (voice) u.voice = voice;
-  u.pitch = pitch;
-  u.rate = rate;
-  u.volume = 1;
+  speaking = true;
 
   let started = false;
   let finished = false;
@@ -628,30 +607,38 @@ export function speakCoach(text, { coachKey = 'jun', onStart, onEnd } = {}) {
   const fireStart = () => {
     if (started || finished || seq !== speakSeq) return;
     started = true;
-    if (startFallbackTimer) {
-      clearTimeout(startFallbackTimer);
-      startFallbackTimer = null;
-    }
     try { onStart?.(); } catch { /* ignore */ }
   };
 
   const finish = () => {
-    if (finished || seq !== speakSeq) return;
+    if (finished) return;
     finished = true;
-    if (startFallbackTimer) {
-      clearTimeout(startFallbackTimer);
-      startFallbackTimer = null;
+    if (seq === speakSeq) {
+      speaking = false;
+      if (fallbackTimer) {
+        clearTimeout(fallbackTimer);
+        fallbackTimer = null;
+      }
+      if (activeSource) {
+        const src = activeSource;
+        activeSource = null;
+        try { src.onended = null; } catch { /* ignore */ }
+        try { src.disconnect(); } catch { /* ignore */ }
+      }
+      if (activeAudio) {
+        const el = activeAudio;
+        activeAudio = null;
+        try {
+          el.onplay = null;
+          el.onended = null;
+          el.onerror = null;
+        } catch { /* ignore */ }
+      }
+      activeEndCb = null;
     }
-    if (fallbackTimer) {
-      clearTimeout(fallbackTimer);
-      fallbackTimer = null;
-    }
-    activeUtterance = null;
-    activeEndCb = null;
     try { onEnd?.(); } catch { /* ignore */ }
   };
 
-  activeUtterance = u;
   activeEndCb = () => {
     if (!finished) {
       finished = true;
@@ -659,38 +646,108 @@ export function speakCoach(text, { coachKey = 'jun', onStart, onEnd } = {}) {
     }
   };
 
-  u.onstart = fireStart;
-  u.onend = finish;
-  u.onerror = finish;
-
-  const dispatch = () => {
-    if (seq !== speakSeq) return;
+  const playBuffer = (buffer) => {
+    if (seq !== speakSeq || finished || !buffer) return;
     try {
-      synth.speak(u);
-      speechUnlocked = true;
-      // Some Android WebViews play audio without dispatching `onstart`
-      startFallbackTimer = setTimeout(() => {
-        if (seq === speakSeq && !finished && synth.speaking) fireStart();
-      }, 280);
-      // Safety timeout in case mobile Chrome / iOS Safari drops `onend`
-      const maxMs = Math.min(20000, Math.max(3200, clean.length * 165));
-      fallbackTimer = setTimeout(finish, maxMs);
+      if (c.state === 'suspended') {
+        c.resume().catch(() => {});
+      }
+      const src = c.createBufferSource();
+      src.buffer = buffer;
+      src.connect(voiceOut());
+      activeSource = src;
+      src.onended = () => {
+        if (seq === speakSeq) finish();
+      };
+      src.start(0);
+      fireStart();
+      const durMs = Number.isFinite(buffer.duration) && buffer.duration > 0
+        ? Math.ceil(buffer.duration * 1000) + 400
+        : 4400;
+      fallbackTimer = setTimeout(() => {
+        if (seq === speakSeq) finish();
+      }, durMs);
     } catch {
-      finish();
+      if (seq === speakSeq) finish();
     }
   };
 
-  // On iOS Safari / Android Chrome, calling speak() synchronously in the same tick as cancel()
-  // when an utterance was actively playing can swallow the new utterance; a 25ms gap avoids it,
-  // while immediate synchronous speak() when idle preserves user-gesture unlock!
-  if (wasActive) {
-    speakDelayTimer = setTimeout(() => {
-      speakDelayTimer = null;
-      dispatch();
-    }, 25);
-  } else {
-    dispatch();
+  if (canWebAudio) {
+    const key = voiceClipKey(coach, voiceId);
+    const cached = voiceBufferCache.get(key);
+    if (cached) {
+      playBuffer(cached);
+    } else {
+      loadVoiceBuffer(coach, voiceId, c)
+        .then((buf) => {
+          if (seq !== speakSeq || finished) return;
+          playBuffer(buf);
+        })
+        .catch(() => {
+          if (seq === speakSeq) finish();
+        });
+    }
+    return true;
+  }
+
+  // HTMLAudioElement fallback ONLY when WebAudio AudioContext / decodeAudioData is unavailable
+  try {
+    const url = voiceClipUrl(coach, voiceId);
+    const audio = new Audio(url);
+    audio.preload = 'auto';
+    audio.volume = 0.98;
+    activeAudio = audio;
+    audio.onplay = () => {
+      if (seq !== speakSeq || finished) return;
+      fireStart();
+      const durMs = Number.isFinite(audio.duration) && audio.duration > 0
+        ? Math.ceil(audio.duration * 1000) + 400
+        : 12000;
+      if (fallbackTimer) clearTimeout(fallbackTimer);
+      fallbackTimer = setTimeout(() => {
+        if (seq === speakSeq) finish();
+      }, durMs);
+    };
+    audio.onended = () => {
+      if (seq === speakSeq) finish();
+    };
+    audio.onerror = () => {
+      if (seq === speakSeq) finish();
+    };
+    fallbackTimer = setTimeout(() => {
+      if (seq === speakSeq) finish();
+    }, 12000);
+    const p = audio.play();
+    if (p && typeof p.then === 'function') {
+      p.then(() => {
+        if (seq === speakSeq && !finished) fireStart();
+      }).catch(() => {
+        if (seq === speakSeq) finish();
+      });
+    }
+  } catch {
+    if (seq === speakSeq) finish();
   }
 
   return true;
+}
+
+/**
+ * Fire-and-forget async preloader that fetches & decodes a small set of studio voice clips
+ * into `voiceBufferCache` so the first spoken lines play with 0ms latency.
+ */
+export function preloadVoiceClips(coachKey = 'jun', ids = []) {
+  if (!hasWindow() || !Array.isArray(ids) || !ids.length || typeof fetch !== 'function') {
+    return Promise.resolve();
+  }
+  const c = ac();
+  if (!c || typeof c.decodeAudioData !== 'function') {
+    return Promise.resolve();
+  }
+  const coach = coachKey || 'jun';
+  const uniqueIds = [...new Set(ids.filter((id) => typeof id === 'string' && id.length > 0))];
+  if (!uniqueIds.length) return Promise.resolve();
+  return Promise.allSettled(
+    uniqueIds.map((id) => loadVoiceBuffer(coach, id, c).catch(() => null)),
+  ).then(() => undefined);
 }

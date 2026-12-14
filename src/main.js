@@ -7,11 +7,11 @@ import {
   CLASSES, CLASS_ORDER, uciToObj, lineEval, VALUES,
 } from './classify.js';
 import {
-  explainUserMove, explainCoachMove, hintText, gameOverText,
-  greetingText, retryText, resetDialogueMemory, sanOf, lineSan, josa,
+  explainUserMove, explainCoachMoveWithVoice, hintWithVoice, gameOverWithVoice,
+  greetingWithVoice, retryWithVoice, resetDialogueMemory, sanOf, lineSan, josa,
 } from './coach.js';
 import {
-  playSound, setSound, setVoice, unlockAudio, speakCoach, stopVoice, isSpeaking,
+  playSound, setSound, setVoice, unlockAudio, speakCoach, stopVoice, isSpeaking, preloadVoiceClips,
 } from './sound.js';
 import { PIECES } from './data/pieces.js';
 import OPENINGS from './data/openings.json';
@@ -21,6 +21,7 @@ import OPENINGS from './data/openings.json';
 // ---------------------------------------------------------------------------
 const ANALYSIS = { depth: 16, multipv: 3, movetime: 4000 };
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+const PRELOAD_CLIPS = ['greet_w_1', 'greet_w_2', 'greet_b_1', 'greet_b_2', 'book_generic_1', 'best_1', 'coach_book'];
 
 const COACHES = {
   jun: { key: 'jun', name: '코치 준', img: `${import.meta.env.BASE_URL}img/coach-jun.jpg`, tagline: '친절하고 차근차근 설명해요' },
@@ -86,6 +87,7 @@ const S = {
   nextBoardOpts: null,
   speechKind: null,
   lastSpokenText: '',
+  lastVoiceId: null,
   queuedCoachCallout: null,
   queuedToken: 0,
 };
@@ -99,7 +101,7 @@ let botEngine;
 let board;
 
 // ---------------------------------------------------------------------------
-// Coach Voice (TTS) & Mobile Sheet Helpers
+// Coach Voice (Studio Neural Clips) & Mobile Sheet Helpers
 // ---------------------------------------------------------------------------
 function setSpeakingUI(active) {
   $('#coach-zone')?.classList.toggle('speaking', Boolean(active));
@@ -110,37 +112,34 @@ function clearQueuedCallout() {
   S.queuedToken = 0;
 }
 
-function currentReplaySpeech() {
-  if (bubble && !bubble.thinking && bubble.text) {
-    const parts = [];
-    if (bubble.cls && bubble.san && bubble.label) parts.push(`${bubble.san}, ${bubble.label}.`);
-    parts.push(bubble.text);
-    if (bubble.extra) parts.push(bubble.extra);
-    if (S.coachNote?.text && S.phase !== 'over') {
-      const ch = S.history[S.coachNote.idx];
-      parts.push(`${ch ? `${ch.san}. ` : ''}${S.coachNote.text}`);
-    }
-    return parts.join(' ');
+function currentReplayItem() {
+  if (bubble && !bubble.thinking && bubble.voiceId) {
+    return { text: bubble.text || '', voiceId: bubble.voiceId };
   }
-  return S.lastSpokenText || '';
+  if (S.coachNote?.voiceId && S.phase !== 'over') {
+    return { text: S.coachNote.text || '', voiceId: S.coachNote.voiceId };
+  }
+  return { text: S.lastSpokenText || '', voiceId: S.lastVoiceId };
 }
 
-function sayCoach(text, { kind = 'normal' } = {}) {
-  if (!text) return false;
-  S.lastSpokenText = text;
+function sayCoach(text, { kind = 'normal', voiceId = null } = {}) {
+  if (!voiceId && !text) return false;
+  S.lastSpokenText = text || '';
+  if (voiceId) S.lastVoiceId = voiceId;
   S.speechKind = kind;
-  if (!settings.voice) {
+  if (!settings.voice || !voiceId) {
     setSpeakingUI(false);
     return false;
   }
   const ok = speakCoach(text, {
     coachKey: S.coachKey,
+    voiceId,
     onStart: () => setSpeakingUI(true),
     onEnd: () => {
       if (S.queuedCoachCallout && S.queuedToken === S.token && settings.voice) {
         const followUp = S.queuedCoachCallout;
         clearQueuedCallout();
-        sayCoach(followUp, { kind: 'coach-callout' });
+        sayCoach(followUp.text, { kind: 'coach-callout', voiceId: followUp.voiceId });
         return;
       }
       clearQueuedCallout();
@@ -151,17 +150,17 @@ function sayCoach(text, { kind = 'normal' } = {}) {
   return ok;
 }
 
-function queueOrSayCoachMove(text, token, { urgent = false } = {}) {
-  if (!text || !settings.voice) return;
+function queueOrSayCoachMove(text, token, { urgent = false, voiceId = null } = {}) {
+  if (!voiceId || !settings.voice) return;
   // Never cut off user-move feedback or opening greeting mid-sentence when coach replies ~700ms later
   if (isSpeaking() && (S.speechKind === 'user-feedback' || S.speechKind === 'greeting')) {
     if (urgent) {
-      S.queuedCoachCallout = text;
+      S.queuedCoachCallout = { text, voiceId };
       S.queuedToken = token;
     }
     return;
   }
-  sayCoach(text, { kind: 'coach-move' });
+  sayCoach(text, { kind: 'coach-move', voiceId });
 }
 
 function syncVoiceUI() {
@@ -200,8 +199,8 @@ function applyVoiceSetting(on, { announceIfEnabled = false } = {}) {
     clearQueuedCallout();
     setSpeakingUI(false);
   } else if (announceIfEnabled) {
-    const replay = currentReplaySpeech();
-    if (replay) sayCoach(replay, { kind: 'replay' });
+    const replay = currentReplayItem();
+    if (replay.voiceId) sayCoach(replay.text, { kind: 'replay', voiceId: replay.voiceId });
   }
   syncVoiceUI();
 }
@@ -219,8 +218,8 @@ function replayVoice() {
     setVoice(true);
     syncVoiceUI();
   }
-  const replay = currentReplaySpeech();
-  if (replay) sayCoach(replay, { kind: 'replay' });
+  const replay = currentReplayItem();
+  if (replay.voiceId) sayCoach(replay.text, { kind: 'replay', voiceId: replay.voiceId });
 }
 
 function openMobileSheet() {
@@ -392,10 +391,11 @@ function startGame({ coachKey, levelIdx, color }) {
   $('#setup').classList.add('hidden');
   $('#gameover').classList.add('hidden');
 
-  const greet = greetingText({ coachKey: S.coachKey, userColor: S.userColor });
-  setBubble({ text: greet });
+  preloadVoiceClips(S.coachKey, PRELOAD_CLIPS);
+  const greet = greetingWithVoice({ coachKey: S.coachKey, userColor: S.userColor });
+  setBubble({ text: greet.text, voiceId: greet.voiceId });
   playSound('start');
-  sayCoach(greet, { kind: 'greeting' });
+  sayCoach(greet.text, { kind: 'greeting', voiceId: greet.voiceId });
   render();
 
   if (S.userColor === 'w') {
@@ -480,7 +480,10 @@ async function onUserMove(mv, meta = {}) {
   render();
 
   if (!over) {
-    sayCoach(`${entry.san}, ${entry.feedback.label}. ${entry.feedback.text}`, { kind: 'user-feedback' });
+    sayCoach(`${entry.san}, ${entry.feedback.label}. ${entry.feedback.text}`, {
+      kind: 'user-feedback',
+      voiceId: entry.feedback.voiceId,
+    });
   }
 
   if (over) return finishGame(over);
@@ -521,7 +524,7 @@ async function coachTurn(token) {
   const over = gameResult(S.game);
   S.phase = over ? 'over' : 'user';
   const isBook = !!OPENINGS[epd(entry.fenAfter)];
-  entry.comment = explainCoachMove({
+  const coachTalk = explainCoachMoveWithVoice({
     fenBefore,
     move,
     coachColor: S.coachColor,
@@ -531,14 +534,16 @@ async function coachTurn(token) {
     coachKey: S.coachKey,
     ply: S.history.length,
   });
+  entry.comment = coachTalk.text;
+  entry.commentVoiceId = coachTalk.voiceId;
 
   const lastUser = S.history[idx - 1];
   if (idx === 0) {
     // Coach made the opening move (user plays Black): show directly in main bubble
     S.coachNote = null;
-    setBubble({ subtag: `코치의 첫 수 · ${entry.san}`, text: entry.comment });
+    setBubble({ subtag: `코치의 첫 수 · ${entry.san}`, text: entry.comment, voiceId: entry.commentVoiceId });
   } else {
-    S.coachNote = { idx, text: entry.comment };
+    S.coachNote = { idx, text: entry.comment, voiceId: entry.commentVoiceId };
     if (lastUser && lastUser.color === S.userColor && lastUser.feedback) showEntryFeedback(idx - 1);
     else renderBubble();
   }
@@ -546,7 +551,7 @@ async function coachTurn(token) {
 
   if (!over) {
     const urgentCheck = S.game.inCheck() || idx === 0;
-    queueOrSayCoachMove(entry.comment, token, { urgent: urgentCheck });
+    queueOrSayCoachMove(entry.comment, token, { urgent: urgentCheck, voiceId: entry.commentVoiceId });
   }
 
   if (over) {
@@ -559,7 +564,7 @@ async function coachTurn(token) {
   if (token !== S.token) return;
   classifyEntry(idx, before, after);
   if (entry.res.loss >= 0.15) {
-    entry.comment = explainCoachMove({
+    const slipTalk = explainCoachMoveWithVoice({
       fenBefore,
       move,
       coachColor: S.coachColor,
@@ -567,18 +572,23 @@ async function coachTurn(token) {
       coachKey: S.coachKey,
       ply: idx + 1,
     });
+    entry.comment = slipTalk.text;
+    entry.commentVoiceId = slipTalk.voiceId;
     if (idx === 0) {
-      setBubble({ subtag: `코치의 첫 수 · ${entry.san}`, text: entry.comment });
+      setBubble({ subtag: `코치의 첫 수 · ${entry.san}`, text: entry.comment, voiceId: entry.commentVoiceId });
     } else if (S.coachNote?.idx === idx) {
       S.coachNote.text = entry.comment;
+      S.coachNote.voiceId = entry.commentVoiceId;
       renderBubble();
     }
-    queueOrSayCoachMove(entry.comment, token, { urgent: true });
+    queueOrSayCoachMove(entry.comment, token, { urgent: true, voiceId: entry.commentVoiceId });
   }
   render();
 }
 
-function retryFrom(idx, message) {
+function retryFrom(idx, retryObj) {
+  const message = typeof retryObj === 'string' ? retryObj : retryObj?.text || '';
+  const voiceId = typeof retryObj === 'object' ? retryObj?.voiceId || null : null;
   // remove the user's move at idx (and everything after it)
   S.token++;
   clearQueuedCallout();
@@ -595,8 +605,8 @@ function retryFrom(idx, message) {
   S.nextBoardOpts = { animate: false, dropped: false };
   board.clearUserDrawings();
   playSound('move-self');
-  setBubble({ text: message });
-  sayCoach(message, { kind: 'retry' });
+  setBubble({ text: message, voiceId });
+  sayCoach(message, { kind: 'retry', voiceId });
   startUserTurn(S.token);
 }
 
@@ -608,7 +618,7 @@ function takeback() {
     if (S.history[i].color === S.userColor) { idx = i; break; }
   }
   if (idx < 0) return;
-  retryFrom(idx, retryText({ coachKey: S.coachKey, kind: 'undo' }));
+  retryFrom(idx, retryWithVoice({ coachKey: S.coachKey, kind: 'undo' }));
 }
 
 function continueAfterPause() {
@@ -626,13 +636,14 @@ async function finishGame(result) {
   S.token++;
   clearQueuedCallout();
   playSound('end');
-  const overMsg = gameOverText(result, S.userColor, S.coachKey);
+  const overMsg = gameOverWithVoice(result, S.userColor, S.coachKey);
   setBubble({
     subtag: result.reason || '대국 종료',
-    text: overMsg,
+    text: overMsg.text,
+    voiceId: overMsg.voiceId,
     actions: [{ id: 'review', label: '게임 리뷰' }, { id: 'new', label: '새 게임', primary: true }],
   });
-  sayCoach(overMsg, { kind: 'gameover' });
+  sayCoach(overMsg.text, { kind: 'gameover', voiceId: overMsg.voiceId });
   render();
   // make sure every move is classified
   for (let i = 0; i < S.history.length; i++) {
@@ -661,11 +672,11 @@ async function showHint() {
   if (S.game.fen() !== fen || S.phase !== 'user') return;
   const best = a.lines[0];
   if (!best) return;
-  const msg = hintText(fen, best, S.hint, { ply: S.history.length, coachKey: S.coachKey });
+  const hint = hintWithVoice(fen, best, S.hint, { ply: S.history.length, coachKey: S.coachKey });
   playSound('hint');
   clearQueuedCallout();
-  setBubble({ text: msg, hint: true });
-  sayCoach(msg, { kind: 'hint' });
+  setBubble({ text: hint.text, hint: true, voiceId: hint.voiceId });
+  sayCoach(hint.text, { kind: 'hint', voiceId: hint.voiceId });
   render();
 }
 
@@ -715,6 +726,7 @@ function showEntryFeedback(idx) {
     label: h.feedback.label,
     san: h.san,
     text: h.feedback.text,
+    voiceId: h.feedback.voiceId,
     actions,
     idx,
     extra: S.showBest === idx ? `최선의 수 ${h.feedback.bestSan} · ${h.feedback.bestLine}` : null,
@@ -792,7 +804,7 @@ $('#bubble').addEventListener('click', (e) => {
   unlockAudio();
   const arg = btn.dataset.arg === '' ? null : Number(btn.dataset.arg);
   if (id === 'best') toggleBest(arg);
-  else if (id === 'retry') retryFrom(arg, retryText({ coachKey: S.coachKey, kind: 'retry' }));
+  else if (id === 'retry') retryFrom(arg, retryWithVoice({ coachKey: S.coachKey, kind: 'retry' }));
   else if (id === 'continue') continueAfterPause();
   else if (id === 'review') enterReview();
   else if (id === 'new') openSetup();
@@ -1089,17 +1101,30 @@ function goTo(ply) {
     const last = S.history.length - 1;
     const lastUser = S.history[last]?.color === S.userColor ? last : last - 1;
     if (S.history[lastUser]?.feedback) showEntryFeedback(lastUser);
-    else if (S.history[0]?.comment) setBubble({ subtag: `코치의 첫 수 · ${S.history[0].san}`, text: S.history[0].comment });
+    else if (S.history[0]?.comment) {
+      setBubble({
+        subtag: `코치의 첫 수 · ${S.history[0].san}`,
+        text: S.history[0].comment,
+        voiceId: S.history[0].commentVoiceId,
+      });
+    }
   } else if (S.viewPly === 0) {
     setBubble({ subtag: '시작 위치', text: '대국 시작 배치예요. ▶ 버튼으로 수순을 다시 따라가 볼 수 있어요.' });
   } else {
     const h = S.history[S.viewPly - 1];
     if (h?.feedback) {
       showEntryFeedback(S.viewPly - 1);
-      if (prevPly !== target) sayCoach(`${h.san}, ${h.feedback.label}. ${h.feedback.text}`, { kind: 'review' });
+      if (prevPly !== target) {
+        sayCoach(`${h.san}, ${h.feedback.label}. ${h.feedback.text}`, {
+          kind: 'review',
+          voiceId: h.feedback.voiceId,
+        });
+      }
     } else if (h?.comment) {
-      setBubble({ subtag: `코치의 수 · ${h.san}`, text: h.comment });
-      if (prevPly !== target) sayCoach(`${h.san}. ${h.comment}`, { kind: 'review' });
+      setBubble({ subtag: `코치의 수 · ${h.san}`, text: h.comment, voiceId: h.commentVoiceId });
+      if (prevPly !== target) {
+        sayCoach(`${h.san}. ${h.comment}`, { kind: 'review', voiceId: h.commentVoiceId });
+      }
     }
   }
   render();
@@ -1109,8 +1134,8 @@ function reviewBubble(speak = false) {
   const h = S.history[S.viewPly - 1];
   if (!h) {
     const intro = '게임 리뷰예요. 좌우 화살표나 아래 버튼으로 수를 넘겨 보세요. 각 수의 평가와 더 좋은 수를 보여드릴게요.';
-    setBubble({ subtag: '게임 리뷰', text: intro });
-    if (speak) sayCoach(intro, { kind: 'review' });
+    setBubble({ subtag: '게임 리뷰', text: intro, voiceId: 'review_intro' });
+    if (speak) sayCoach(intro, { kind: 'review', voiceId: 'review_intro' });
     return;
   }
   if (!h.cls) { setBubble({ text: h.san }); return; }
@@ -1138,6 +1163,7 @@ function reviewBubble(speak = false) {
         text: `코치의 수. ${good ? (h.comment || '') : `더 좋은 수는 ${josa(bestSan, '이었')}.`}`,
         bestSan,
         bestLine: h.before?.lines[0] ? lineSan(h.fenBefore, h.before.lines[0].pv, 6) : '',
+        voiceId: h.commentVoiceId || (good ? 'coach_idle_1' : 'coach_slip_1'),
       };
     }
     h.feedback = fb;
@@ -1148,12 +1174,13 @@ function reviewBubble(speak = false) {
     label: fb.label,
     san: h.san,
     text: fb.text,
+    voiceId: fb.voiceId,
     extra: notBest && fb.bestSan ? `최선의 수 ${fb.bestSan} · ${fb.bestLine}` : null,
     actions: [],
   });
   if (speak) {
     clearQueuedCallout();
-    sayCoach(`${h.san}, ${fb.label}. ${fb.text}`, { kind: 'review' });
+    sayCoach(`${h.san}, ${fb.label}. ${fb.text}`, { kind: 'review', voiceId: fb.voiceId });
   }
 }
 
@@ -1217,6 +1244,7 @@ function openSetup() {
   closeMobileSheet();
   $('#gameover').classList.add('hidden');
   $('#setup').classList.remove('hidden');
+  preloadVoiceClips(setup.coachKey, PRELOAD_CLIPS);
   renderSetup();
 }
 
@@ -1233,6 +1261,7 @@ function renderSetup() {
 document.querySelectorAll('.coach-opt').forEach((b) => b.addEventListener('click', () => {
   unlockAudio();
   setup.coachKey = b.dataset.coach;
+  preloadVoiceClips(setup.coachKey, PRELOAD_CLIPS);
   renderSetup();
 }));
 document.querySelectorAll('.color-opt').forEach((b) => b.addEventListener('click', () => {

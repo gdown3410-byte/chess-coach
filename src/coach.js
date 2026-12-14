@@ -2,6 +2,7 @@
 // distinct coach personalities (Jun & Sora), opening family tips, and anti-repetition memory.
 import { Chess } from 'chess.js';
 import { VALUES, materialBalance, playLine, uciToObj, evalText, CLASSES } from './classify.js';
+import { VOICE_SET } from './voiceManifest.js';
 
 export const PIECE_KO = { p: '폰', n: '나이트', b: '비숍', r: '룩', q: '퀸', k: '킹' };
 
@@ -111,6 +112,17 @@ export function pickFresh(key, pool) {
   globalMemory.push(chosen);
   while (globalMemory.length > GLOBAL_RING_MAX) globalMemory.shift();
   return chosen;
+}
+
+function validVoice(id, fallback = 'best_1') {
+  if (id && VOICE_SET.has(id)) return id;
+  return VOICE_SET.has(fallback) ? fallback : 'best_1';
+}
+
+function pickVoice(bucketKey, pool, fallback = 'best_1') {
+  const validPool = (pool || []).filter((id) => VOICE_SET.has(id));
+  if (!validPool.length) return validVoice(fallback);
+  return pickFresh(`voice:${bucketKey}`, validPool);
 }
 
 function resolveCoach(val) {
@@ -580,6 +592,7 @@ const OPENING_TIPS = [
   {
     match: /sicilian/i,
     ko: '시실리안 디펜스',
+    voiceId: 'book_sicilian',
     jun: [
       '비대칭 중앙 싸움으로 역동적인 승부를 만드는 인기 오프닝이에요.',
       '흑은 c파일 반열린 길을 활용하고, 백은 중앙과 킹사이드 주도권을 노려요.',
@@ -594,6 +607,7 @@ const OPENING_TIPS = [
   {
     match: /italian|giuoco|evans gambit|two knights/i,
     ko: '이탈리안 게임',
+    voiceId: 'book_italian',
     jun: [
       '비숍을 좋은 대각선에 빠르게 전개하고 중앙을 탄탄히 다지는 정석이에요.',
       'f7 약점을 은근히 겨냥하면서 빠른 캐슬링과 c3-d4 전진을 준비해요.',
@@ -608,6 +622,7 @@ const OPENING_TIPS = [
   {
     match: /ruy lopez|spanish/i,
     ko: '루이 로페즈',
+    voiceId: 'book_ruy',
     jun: [
       'e5 폰을 지키는 나이트를 압박하며 장기적인 중앙 우위를 노리는 명품 정석이에요.',
       '서두르지 않고 캐슬링과 중앙 정비를 마친 뒤 서서히 압박을 높여가요.',
@@ -622,6 +637,7 @@ const OPENING_TIPS = [
   {
     match: /french/i,
     ko: '프렌치 디펜스',
+    voiceId: 'book_french',
     jun: [
       '단단한 폰 사슬을 세운 뒤 c5나 f6로 백의 중앙을 흔드는 견고한 오프닝이에요.',
       '백은 넓은 공간을 활용하고, 흑은 탄탄한 역습 타이밍을 노려요.',
@@ -636,6 +652,7 @@ const OPENING_TIPS = [
   {
     match: /caro-kann/i,
     ko: '카로칸 디펜스',
+    voiceId: 'book_carokann',
     jun: [
       '비숍이 나오는 길을 막지 않으면서 중앙 d5를 든든하게 받쳐주는 안정적인 정석이에요.',
       '약점이 적은 단단한 폰 구조 덕분에 엔드게임까지 믿음직한 오프닝이에요.',
@@ -650,6 +667,7 @@ const OPENING_TIPS = [
   {
     match: /queen's gambit/i,
     ko: '퀸즈 갬빗',
+    voiceId: 'book_qg',
     jun: [
       '측면 c폰을 내밀어 상대의 중앙 폰을 끌어내고 중앙을 장악하려는 고전 정석이에요.',
       '기물들이 넓고 쾌적하게 전개될 수 있도록 중앙 길을 열어주는 수순이에요.',
@@ -676,6 +694,7 @@ const OPENING_TIPS = [
   {
     match: /king's indian/i,
     ko: '킹스 인디언 디펜스',
+    voiceId: 'book_indian',
     jun: [
       '비숍을 g7에 피앙케토해 긴 대각선을 노리고, 중앙과 킹사이드 역습을 준비하는 정석이에요.',
       '백에게 중앙 공간을 먼저 내주지만 나중에 e5나 f5로 폭발적인 반격을 펼쳐요.',
@@ -688,6 +707,7 @@ const OPENING_TIPS = [
   {
     match: /nimzo-indian|queen's indian|bogo-indian/i,
     ko: '인디언 디펜스',
+    voiceId: 'book_indian',
     jun: [
       '폰 대신 기물과 핀을 활용해 백의 중앙 전진을 세련되게 억제하는 정석이에요.',
       '유연하게 기물을 배치하면서 상대의 폰 구조 약점을 유도해요.',
@@ -722,6 +742,7 @@ const OPENING_TIPS = [
   {
     match: /scandinavian/i,
     ko: '스칸디나비안 디펜스',
+    voiceId: 'book_scandinavian',
     jun: [
       '첫 수부터 중앙 e4에 정면 도전해 빠르게 라인을 여는 적극적인 정석이에요.',
       '퀸이 일찍 나오더라도 안전한 칸으로 물러나 단단한 구조를 만들 수 있어요.',
@@ -734,6 +755,7 @@ const OPENING_TIPS = [
   {
     match: /london/i,
     ko: '런던 시스템',
+    voiceId: 'book_london',
     jun: [
       '어두운 칸 비숍을 미리 밖으로 빼고 단단한 피라미드 폰 구조를 세우는 믿음직한 정석이에요.',
       '상대가 어떻게 두든 안정적으로 기물을 전개할 수 있어 실전에서 정말 강력해요.',
@@ -849,8 +871,13 @@ function describeBookMove(opening, move, color, chAfter, coach) {
   if (family) {
     const pool = [...family[coach], ...moveNotes];
     const tip = pickFresh(`book:${coach}:${family.ko}`, pool);
-    return `${disp || family.ko} 정석이에요. ${tip}`;
+    const voiceId = family.voiceId
+      ? validVoice(family.voiceId, 'book_generic_1')
+      : pickVoice('book:generic', ['book_generic_1', 'book_generic_2']);
+    return { text: `${disp || family.ko} 정석이에요. ${tip}`, voiceId };
   }
+
+  const genericVoice = pickVoice('book:generic', ['book_generic_1', 'book_generic_2']);
 
   if (disp) {
     const genericWithName = coach === 'sora'
@@ -864,23 +891,26 @@ function describeBookMove(opening, move, color, chAfter, coach) {
           `${disp} 오프닝 이론에 딱 맞는 자연스러운 한 수예요.`,
           ...moveNotes.map((n) => `${disp} 정석이에요. ${n}`),
         ];
-    return pickFresh(`book:${coach}:named`, genericWithName);
+    return { text: pickFresh(`book:${coach}:named`, genericWithName), voiceId: genericVoice };
   }
 
-  return pickFresh(
-    `book:${coach}:anon`,
-    coach === 'sora'
-      ? [
-          '검증된 오프닝 이론 수순이에요. 기물 활동성과 중앙 통제가 깔끔하네요.',
-          '정석 라인을 정확히 따라가고 있어요. 초반 템포 관리가 아주 좋아요.',
-          '오프닝 원칙에 부합하는 정석 수예요.',
-        ]
-      : [
-          '오프닝 정석에 있는 든든한 한 수예요. 출발이 아주 좋아요!',
-          '이론대로 자연스럽게 기물과 중앙을 정돈하고 있어요.',
-          '정석 흐름을 잘 타고 있어요. 편안하게 다음 전개를 준비해 봐요.',
-        ],
-  );
+  return {
+    text: pickFresh(
+      `book:${coach}:anon`,
+      coach === 'sora'
+        ? [
+            '검증된 오프닝 이론 수순이에요. 기물 활동성과 중앙 통제가 깔끔하네요.',
+            '정석 라인을 정확히 따라가고 있어요. 초반 템포 관리가 아주 좋아요.',
+            '오프닝 원칙에 부합하는 정석 수예요.',
+          ]
+        : [
+            '오프닝 정석에 있는 든든한 한 수예요. 출발이 아주 좋아요!',
+            '이론대로 자연스럽게 기물과 중앙을 정돈하고 있어요.',
+            '정석 흐름을 잘 타고 있어요. 편안하게 다음 전개를 준비해 봐요.',
+          ],
+    ),
+    voiceId: genericVoice,
+  };
 }
 
 // ---- Deep Good-Move Explanation (`describeGoodMove`) -----------------------
@@ -891,27 +921,37 @@ function describeGoodMove(fenBefore, move, color, after, ply, line, coach = 'jun
   chAfter.move(move);
 
   if (chAfter.isCheckmate()) {
-    return pickFresh(
-      `mate:${coach}`,
-      coach === 'sora'
-        ? [
-            '체크메이트! 빈틈없는 수읽기로 완벽하게 경기를 마무리했네요!',
-            '정확한 피니시, 체크메이트예요! 상대 킹의 모든 퇴로를 차단했어요.',
-          ]
-        : [
-            '체크메이트! 정말 멋진 마무리예요!',
-            '깔끔한 체크메이트예요! 끝까지 집중력을 잘 유지했어요.',
-          ],
-    );
+    return {
+      text: pickFresh(
+        `mate:${coach}`,
+        coach === 'sora'
+          ? [
+              '체크메이트! 빈틈없는 수읽기로 완벽하게 경기를 마무리했네요!',
+              '정확한 피니시, 체크메이트예요! 상대 킹의 모든 퇴로를 차단했어요.',
+            ]
+          : [
+              '체크메이트! 정말 멋진 마무리예요!',
+              '깔끔한 체크메이트예요! 끝까지 집중력을 잘 유지했어요.',
+            ],
+      ),
+      motifVoice: 'motif_mate',
+    };
   }
 
   const reasons = [];
+  let motifVoice = null;
+  const addReason = (txt, voice = null) => {
+    if (!reasons.length && voice) motifVoice = voice;
+    reasons.push(txt);
+  };
+
   const mt = mateFor(after?.terminal || (after?.lines?.[0] && { mate: after.lines[0].mate }), color);
   if (mt > 0) {
-    reasons.push(
+    addReason(
       mt === 1
         ? (coach === 'sora' ? '다음 수 체크메이트를 강제하는 결정타예요!' : '다음 수에 바로 체크메이트할 수 있어요!')
         : (coach === 'sora' ? `${mt}수 안 강제 체크메이트 수순에 돌입했어요!` : `${mt}수 안에 체크메이트로 이어지는 강력한 공격이에요!`),
+      'motif_mate_threat',
     );
   }
 
@@ -921,23 +961,26 @@ function describeGoodMove(fenBefore, move, color, after, ply, line, coach = 'jun
   const discovered = detectDiscovered(chAfter, move, color);
 
   if (checkAttackers.length >= 2) {
-    reasons.push(
+    addReason(
       coach === 'sora'
         ? '더블 체크예요! 두 기물의 동시 체크라 상대는 킹을 피하는 수밖에 없어요.'
         : '강력한 더블 체크예요! 두 방향에서 동시에 체크를 걸어 막을 수가 없어요.',
+      'motif_double_check',
     );
   } else if (discovered?.kind === 'discoveredCheck') {
-    reasons.push(
+    addReason(
       coach === 'sora'
         ? `${PIECE_KO[discovered.slider.type]}의 길을 여는 디스커버드 체크로 강력한 템포를 잡았어요!`
         : `기물이 비켜서며 뒤의 ${josa(PIECE_KO[discovered.slider.type], '으로')} 디스커버드 체크를 걸었어요!`,
+      'motif_discovered',
     );
   } else if (discovered?.kind === 'discoveredAttack') {
     const tName = PIECE_KO[discovered.target.type];
-    reasons.push(
+    addReason(
       coach === 'sora'
         ? `${PIECE_KO[discovered.slider.type]} 라인을 개방해 상대 ${josa(tName, '을')} 노리는 디스커버드 어택이에요!`
         : `뒤에 있던 ${PIECE_KO[discovered.slider.type]}의 공격 길을 열어 상대 ${josa(tName, '을')} 깜짝 압박해요!`,
+      'motif_discovered',
     );
   }
 
@@ -945,16 +988,18 @@ function describeGoodMove(fenBefore, move, color, after, ply, line, coach = 'jun
   if (move.promotion) {
     const promoKo = PIECE_KO[move.promotion];
     if (move.promotion !== 'q') {
-      reasons.push(
+      addReason(
         coach === 'sora'
           ? `${josa(promoKo, '으로')} 언더프로모션하는 감각적인 전술 선택이에요!`
           : `퀸 대신 ${josa(promoKo, '으로')} 승진하는 재치 만점의 선택이에요!`,
+        'motif_promote',
       );
     } else {
-      reasons.push(
+      addReason(
         coach === 'sora'
           ? '폰을 퀸으로 승진시켜 결정적인 화력 우위를 확보했어요!'
           : `끝까지 전진한 폰이 강력한 ${josa(promoKo, '으로')} 승진했어요!`,
+        'motif_promote',
       );
     }
   }
@@ -962,7 +1007,7 @@ function describeGoodMove(fenBefore, move, color, after, ply, line, coach = 'jun
   // 3. Castling
   if (move.flags.includes('k') || move.flags.includes('q')) {
     const qSide = move.flags.includes('q');
-    reasons.push(
+    addReason(
       qSide
         ? (coach === 'sora'
             ? '퀸사이드 캐슬링으로 킹을 대피시키면서 중앙 파일에 룩을 즉시 투입했어요.'
@@ -970,6 +1015,7 @@ function describeGoodMove(fenBefore, move, color, after, ply, line, coach = 'jun
         : (coach === 'sora'
             ? '적절한 타이밍의 캐슬링으로 킹 안전과 룩 활성화를 동시에 해결했어요.'
             : '캐슬링으로 킹을 안전한 집으로 옮기고 룩이 나올 길을 열었어요.'),
+      'motif_castle',
     );
   }
 
@@ -980,10 +1026,11 @@ function describeGoodMove(fenBefore, move, color, after, ply, line, coach = 'jun
 
   if (!reasons.length && forkTargets.length >= 2 && safeLanding) {
     const names = listKo(forkTargets.slice(0, 2).map((p) => PIECE_KO[p.type]));
-    reasons.push(
+    addReason(
       coach === 'sora'
         ? `날카로운 포크예요! ${josa(names, '을')} 동시에 겨냥해 전술적 이득을 강제하네요.`
         : `멋진 포크예요! ${josa(names, '을')} 한꺼번에 노리고 있어요.`,
+      'motif_fork',
     );
   }
 
@@ -994,31 +1041,34 @@ function describeGoodMove(fenBefore, move, color, after, ply, line, coach = 'jun
     const gain = settled(line, m0) - m0;
     const capKo = PIECE_KO[move.captured];
     if (removedWard && gain >= 1) {
-      reasons.push(
+      addReason(
         coach === 'sora'
           ? `수비 기물인 ${josa(capKo, '을')} 제거해 ${removedWard.square}의 ${josa(PIECE_KO[removedWard.type], '을')} 무너뜨렸어요!`
           : `지켜주던 ${josa(capKo, '을')} 먼저 잡아 상대 ${PIECE_KO[removedWard.type]}의 수비를 허물었어요!`,
+        'motif_remove_def',
       );
     } else if (gain >= 2) {
-      reasons.push(
+      addReason(
         coach === 'sora'
           ? `${josa(capKo, '을')} 잡아 확실한 기물 우위를 가져오네요.`
           : `${josa(capKo, '을')} 깔끔하게 잡아 기물 이득을 봤어요!`,
+        'motif_capture_gain',
       );
     } else if (gain >= 1) {
-      reasons.push(
+      addReason(
         coach === 'sora'
           ? `${josa(capKo, '을')} 따내며 실속 있는 물질적 이득을 챙겼어요.`
           : `${josa(capKo, '을')} 잡아 알토란 같은 이득을 챙겼어요.`,
+        'motif_capture_gain',
       );
     } else if (m0 >= 3 && VALUES[move.captured] >= 3) {
-      reasons.push(
+      addReason(
         coach === 'sora'
           ? `기물이 앞설 때 ${josa(capKo, '을')} 교환해 상대의 반격 여지를 줄이는 정확한 단순화예요.`
           : `유리한 상황에서 ${josa(capKo, '을')} 교환해 안전하게 승리를 굳혀가고 있어요.`,
       );
     } else {
-      reasons.push(
+      addReason(
         coach === 'sora'
           ? `${josa(capKo, '을')} 교환하며 국면의 주도권을 정돈하네요.`
           : `${josa(capKo, '을')} 잡으며 자연스럽게 기물 교환을 이어가요.`,
@@ -1030,13 +1080,14 @@ function describeGoodMove(fenBefore, move, color, after, ply, line, coach = 'jun
     const skewer = detectSkewerFromSquare(chAfter, move.to, color);
     const pin = !skewer && detectPinFromSquare(chAfter, move.to, color);
     if (skewer) {
-      reasons.push(
+      addReason(
         coach === 'sora'
           ? `스큐어 전술이에요! 앞의 ${josa(PIECE_KO[skewer.front.type], '이')} 피하면 뒤쪽 ${josa(PIECE_KO[skewer.back.type], '이')} 노출돼요.`
           : `멋진 스큐어예요! ${josa(PIECE_KO[skewer.front.type], '을')} 압박해 뒤에 숨은 ${josa(PIECE_KO[skewer.back.type], '을')} 노려요.`,
+        'motif_skewer',
       );
     } else if (pin) {
-      reasons.push(
+      addReason(
         pin.absolute
           ? (coach === 'sora'
               ? `상대 ${josa(PIECE_KO[pin.pinned.type], '을')} 킹 앞에 묶어두는 강력한 절대 핀이에요!`
@@ -1044,15 +1095,17 @@ function describeGoodMove(fenBefore, move, color, after, ply, line, coach = 'jun
           : (coach === 'sora'
               ? `뒤쪽 ${PIECE_KO[pin.behind.type]} 때문에 ${josa(PIECE_KO[pin.pinned.type], '이')} 비키기 어려운 핀을 걸었네요.`
               : `상대 ${josa(PIECE_KO[pin.pinned.type], '을')} 뒤의 ${PIECE_KO[pin.behind.type]} 앞에 핀으로 묶어두었어요.`),
+        'motif_pin',
       );
     } else {
       // Attacking an already-pinned enemy piece!
       const pinnedVictim = threats.find((p) => p.type !== 'k' && VALUES[p.type] >= 3 && isPiecePinned(chAfter, p.square, enemy));
       if (pinnedVictim && safeLanding) {
-        reasons.push(
+        addReason(
           coach === 'sora'
             ? `핀에 묶인 ${pinnedVictim.square} ${josa(PIECE_KO[pinnedVictim.type], '에')} 압박을 더하는 교과서적 전술이에요!`
             : `핀에 걸려 움직이기 힘든 상대 ${josa(PIECE_KO[pinnedVictim.type], '을')} 영리하게 압박했어요!`,
+          'motif_pin',
         );
       }
     }
@@ -1062,16 +1115,18 @@ function describeGoodMove(fenBefore, move, color, after, ply, line, coach = 'jun
     const trapOrQ = detectTrappedOrQueenTempo(chBefore, chAfter, move, color);
     if (trapOrQ?.kind === 'trapped') {
       const tKo = PIECE_KO[trapOrQ.target.type];
-      reasons.push(
+      addReason(
         coach === 'sora'
           ? `상대 ${trapOrQ.target.square} ${josa(tKo, '의')} 안전한 퇴로를 완전히 봉쇄했어요!`
           : `상대 ${josa(tKo, '이')} 도망갈 칸이 없게 멋지게 가두었어요!`,
+        'motif_trap',
       );
     } else if (trapOrQ?.kind === 'queenTempo') {
-      reasons.push(
+      addReason(
         coach === 'sora'
           ? '노출된 상대 퀸을 공격하며 귀중한 전개 템포를 가져오네요!'
           : '상대 퀸을 쫓아내면서 기분 좋게 한 템포를 벌었어요!',
+        'motif_queen_tempo',
       );
     }
   }
@@ -1082,10 +1137,11 @@ function describeGoodMove(fenBefore, move, color, after, ply, line, coach = 'jun
     const onBack = move.to[1] === enemyBackRank;
     const fOpen = fileState(chAfter, move.to[0], color) === 'open';
     if (onBack || fOpen) {
-      reasons.push(
+      addReason(
         coach === 'sora'
           ? '상대의 답답한 백랭크 약점을 정확히 겨냥한 날카로운 압박이에요!'
           : '상대 킹의 도망갈 길이 막힌 백랭크 약점을 예리하게 노렸어요!',
+        'motif_backrank',
       );
     }
   }
@@ -1096,10 +1152,11 @@ function describeGoodMove(fenBefore, move, color, after, ply, line, coach = 'jun
     if (mateThreatBefore && mt >= 0) {
       const mateAfter = hadImmediateMateThreat(chAfter.fen(), color);
       if (!mateAfter) {
-        reasons.push(
+        addReason(
           coach === 'sora'
             ? `상대의 ${mateThreatBefore.to} 체크메이트 위협을 정확히 차단한 침착한 수비예요!`
             : `상대가 노리던 위험한 체크메이트 위협을 든든하게 막아냈어요!`,
+          'motif_save_piece',
         );
       }
     }
@@ -1116,16 +1173,18 @@ function describeGoodMove(fenBefore, move, color, after, ply, line, coach = 'jun
       if (saved) {
         const sKo = PIECE_KO[saved.type];
         if (move.from === saved.square) {
-          reasons.push(
+          addReason(
             coach === 'sora'
               ? `공격받던 ${josa(sKo, '을')} 안전한 활성 칸으로 빼내며 손실을 막았어요.`
               : `위험에 처했던 ${josa(sKo, '을')} 안전한 자리로 잘 피했어요!`,
+            'motif_save_piece',
           );
         } else {
-          reasons.push(
+          addReason(
             coach === 'sora'
               ? `노출되어 있던 ${saved.square} ${josa(sKo, '을')} 단단히 보강하는 정확한 수비예요.`
               : `공격받고 있던 ${josa(sKo, '을')} 든든하게 지켜냈어요!`,
+            'motif_save_piece',
           );
         }
       }
@@ -1136,26 +1195,29 @@ function describeGoodMove(fenBefore, move, color, after, ply, line, coach = 'jun
   if (reasons.length < 2 && move.piece === 'p' && !move.promotion && isPassedPawn(chAfter, move.to, color)) {
     const seventhRank = color === 'w' ? '7' : '2';
     if (move.to[1] === seventhRank) {
-      reasons.push(
+      addReason(
         coach === 'sora'
           ? '통과폰이 승진 바로 앞 칸까지 도달해 상대 수비를 완전히 묶어두네요!'
           : '통과폰이 승진 한 칸 앞까지 전진했어요! 상대에게 엄청난 압박이에요.',
+        'motif_passed_pawn',
       );
     } else {
-      reasons.push(
+      addReason(
         coach === 'sora'
           ? '앞길을 막는 상대 폰이 없는 패스드 폰을 밀어 올려 주도권을 넓히네요.'
           : '통과폰을 힘차게 전진시켜 승진 가능성을 키웠어요!',
+        'motif_passed_pawn',
       );
     }
   }
 
   // 8. Check pressure
   if (!reasons.length && chAfter.inCheck()) {
-    reasons.push(
+    addReason(
       coach === 'sora'
         ? '체크로 상대 킹을 흔들며 응수를 강제하고 템포를 잡네요.'
         : '체크로 상대 킹을 압박하면서 흐름을 가져오고 있어요.',
+      'motif_check',
     );
   }
 
@@ -1163,7 +1225,7 @@ function describeGoodMove(fenBefore, move, color, after, ply, line, coach = 'jun
   const nonKingThreats = threats.filter((p) => p.type !== 'k');
   if (!reasons.length && nonKingThreats.length >= 1 && safeLanding) {
     const t = nonKingThreats[0];
-    reasons.push(
+    addReason(
       coach === 'sora'
         ? `${t.square}의 ${josa(PIECE_KO[t.type], '을')} 직접 겨냥해 상대의 수비를 강제하네요.`
         : `${t.square}에 있는 상대 ${josa(PIECE_KO[t.type], '을')} 기분 좋게 압박하고 있어요.`,
@@ -1184,16 +1246,18 @@ function describeGoodMove(fenBefore, move, color, after, ply, line, coach = 'jun
       const distBefore = Math.hypot(fileOf(move.from) - 3.5, rankOf(move.from) - 3.5);
       const distAfter = Math.hypot(kf - 3.5, kr - 3.5);
       if (oppDirect) {
-        reasons.push(
+        addReason(
           coach === 'sora'
             ? '킹끼리 마주 서는 오포지션을 선점해 중요 침투 칸을 통제하네요!'
             : '오포지션을 정확히 잡아 상대 킹이 앞으로 나오지 못하게 막았어요!',
+          'motif_endgame_king',
         );
       } else if (distAfter < distBefore - 0.15) {
-        reasons.push(
+        addReason(
           coach === 'sora'
             ? '엔드게임의 핵심인 킹 중앙 활성화로 전투력을 끌어올리네요.'
             : '엔드게임에서는 킹도 강력한 공격 기물이에요! 중앙으로 잘 이끌었어요.',
+          'motif_endgame_king',
         );
       }
     } else if (move.piece === 'r') {
@@ -1208,10 +1272,11 @@ function describeGoodMove(fenBefore, move, color, after, ply, line, coach = 'jun
         }
       }
       if (behindPassed) {
-        reasons.push(
+        addReason(
           coach === 'sora'
             ? '통과폰 뒤에 룩을 배치하는 타라쉬 원칙을 정확히 실천했네요!'
             : '룩은 통과폰 뒤에 두라는 격언처럼 아주 교과서적인 배치예요!',
+          'motif_rook_file',
         );
       }
     }
@@ -1222,30 +1287,34 @@ function describeGoodMove(fenBefore, move, color, after, ply, line, coach = 'jun
     const backRank = color === 'w' ? '1' : '8';
     const connectedNow = !areRooksConnected(chBefore, color) && areRooksConnected(chAfter, color);
     if (move.piece === 'b' && ['g2', 'b2', 'g7', 'b7'].includes(move.to)) {
-      reasons.push(
+      addReason(
         coach === 'sora'
           ? '긴 대각선을 지배하는 피앙케토 배치로 중앙에 원거리 압박을 가하네요.'
           : '비숍을 피앙케토해서 긴 대각선을 시원하게 바라보고 있어요.',
+        'motif_develop',
       );
     } else if ((move.piece === 'n' || move.piece === 'b') && move.from[1] === backRank) {
       if (connectedNow) {
-        reasons.push(
+        addReason(
           coach === 'sora'
             ? `${josa(PIECE_KO[move.piece], '을')} 전개하면서 두 룩까지 깔끔하게 연결했어요!`
             : `마지막 기물을 전개해서 백랭크의 두 룩이 서로 든든하게 연결됐어요!`,
+          'motif_develop',
         );
       } else {
-        reasons.push(
+        addReason(
           coach === 'sora'
             ? `${josa(PIECE_KO[move.piece], '을')} 활성 칸으로 전개해 중앙 통제력을 높였어요.`
             : `${josa(PIECE_KO[move.piece], '을')} 중앙 쪽으로 전개해 기물 활동성을 키웠어요.`,
+          'motif_develop',
         );
       }
     } else if (move.piece === 'p' && ['d4', 'e4', 'd5', 'e5', 'c4', 'c5'].includes(move.to)) {
-      reasons.push(
+      addReason(
         coach === 'sora'
           ? '중앙 핵심 칸을 점유해 공간 우위와 기물 전개 루트를 확보했어요.'
           : '중앙 폰으로 넓은 공간을 확보하고 기물들이 나올 길을 열었어요.',
+        'motif_center',
       );
     }
   }
@@ -1254,10 +1323,11 @@ function describeGoodMove(fenBefore, move, color, after, ply, line, coach = 'jun
   if (!reasons.length) {
     const seventhRank = color === 'w' ? '7' : '2';
     if (move.piece === 'r' && move.to[1] === seventhRank) {
-      reasons.push(
+      addReason(
         coach === 'sora'
           ? `${seventhRank}번째 랭크에 룩이 침투해 상대 폰 구조와 킹을 동시에 위협하네요!`
           : `룩이 상대 진영 깊숙이 ${seventhRank}번째 랭크에 들어가 큰 압박을 주고 있어요!`,
+        'motif_rook_file',
       );
     } else if (move.piece === 'r') {
       const fs = fileState(chAfter, move.to[0], color);
@@ -1265,32 +1335,36 @@ function describeGoodMove(fenBefore, move, color, after, ply, line, coach = 'jun
         (p) => p && p.color === color && p.type === 'r' && p.square !== move.to && p.square[0] === move.to[0],
       );
       if (otherRookSameFile && fs !== 'closed') {
-        reasons.push(
+        addReason(
           coach === 'sora'
             ? `${move.to[0]}파일에 두 룩을 중첩해 파일 지배력을 극대화했네요!`
             : `같은 ${move.to[0]}파일에 두 룩을 나란히 세워 강력한 포대를 만들었어요!`,
+          'motif_rook_file',
         );
       } else if (fs === 'open') {
-        reasons.push(
+        addReason(
           coach === 'sora'
             ? `열린 ${move.to[0]}파일을 룩으로 선점해 침투 루트를 장악했어요.`
             : `뻥 뚫린 열린 ${move.to[0]}파일에 룩을 세워 길을 든든히 장악했어요!`,
+          'motif_rook_file',
         );
       } else if (fs === 'semi') {
-        reasons.push(
+        addReason(
           coach === 'sora'
             ? `반열린 ${move.to[0]}파일에 룩을 배치해 상대 폰에 지속적인 압력을 가하네요.`
             : `반열린 ${move.to[0]}파일에 룩을 두어 상대 진영을 은근히 압박해요.`,
+          'motif_rook_file',
         );
       }
     } else if (move.piece === 'n' && isOutpostKnight(chAfter, move.to, color)) {
-      reasons.push(
+      addReason(
         coach === 'sora'
           ? `상대 폰이 쫓아낼 수 없는 ${move.to} 아웃포스트에 나이트를 강력하게 심었네요!`
           : `${move.to} 칸은 상대 폰이 공격할 수 없는 멋진 나이트 전초기지예요!`,
+        'motif_outpost',
       );
     } else if (move.piece === 'b' && (fileOf(move.to) === rankOf(move.to) || fileOf(move.to) + rankOf(move.to) === 7)) {
-      reasons.push(
+      addReason(
         coach === 'sora'
           ? '비숍을 긴 대각선에 배치해 판 전체를 가로지르는 영향력을 발휘하네요.'
           : '비숍이 긴 대각선을 시원하게 가로지르며 좋은 자리를 잡았어요.',
@@ -1300,7 +1374,7 @@ function describeGoodMove(fenBefore, move, color, after, ply, line, coach = 'jun
 
   // 13. Varied positional fallbacks (never repetitive 3-liner!)
   if (!reasons.length) {
-    reasons.push(
+    addReason(
       pickFresh(
         `goodFallback:${coach}`,
         coach === 'sora'
@@ -1323,7 +1397,7 @@ function describeGoodMove(fenBefore, move, color, after, ply, line, coach = 'jun
       ),
     );
   }
-  return reasons[0];
+  return { text: reasons[0], motifVoice };
 }
 
 // ---- Deep Bad-Move Explanation (`explainBadMove`) --------------------------
@@ -1348,35 +1422,50 @@ function explainBadMove(fenBefore, move, color, before, after, bestSan, ply = 20
       try { replyMove = sim.move(uciToObj(replyPv[0])); } catch { /* ignore */ }
       const myHomeRank = color === 'w' ? '1' : '8';
       if (replyMove && (replyMove.piece === 'r' || replyMove.piece === 'q') && replyMove.to[1] === myHomeRank && hasBackRankBox(fenAfter, color)) {
-        return coach === 'sora'
-          ? `백랭크 수비가 비어 상대가 ${josa(replySan, '으로')} 즉시 백랭크 체크메이트를 달성해요!`
-          : `킹의 도망갈 숨구멍이 막혀 있어서 상대가 ${josa(replySan, '으로')} 바로 백랭크 메이트를 할 수 있어요!`;
+        return {
+          text: coach === 'sora'
+            ? `백랭크 수비가 비어 상대가 ${josa(replySan, '으로')} 즉시 백랭크 체크메이트를 달성해요!`
+            : `킹의 도망갈 숨구멍이 막혀 있어서 상대가 ${josa(replySan, '으로')} 바로 백랭크 메이트를 할 수 있어요!`,
+          badVoice: 'bad_allow_mate',
+        };
       }
-      return coach === 'sora'
-        ? `치명적인 방심이에요! 상대에게 ${josa(replySan, '으로')} 1수 체크메이트를 허용했어요.`
-        : `앗, 상대가 ${josa(replySan, '으로')} 바로 체크메이트할 수 있는 자리가 열렸어요!`;
+      return {
+        text: coach === 'sora'
+          ? `치명적인 방심이에요! 상대에게 ${josa(replySan, '으로')} 1수 체크메이트를 허용했어요.`
+          : `앗, 상대가 ${josa(replySan, '으로')} 바로 체크메이트할 수 있는 자리가 열렸어요!`,
+        badVoice: 'bad_allow_mate',
+      };
     }
-    return coach === 'sora'
-      ? `상대에게 ${n}수 강제 체크메이트 수순을 허용해요. (${lineSan(fenAfter.fen(), replyPv, Math.min(n * 2 - 1, 5))})`
-      : `이 수는 상대에게 ${n}수 안에 체크메이트당하는 길을 열어줘요. (${lineSan(fenAfter.fen(), replyPv, Math.min(n * 2 - 1, 5))})`;
+    return {
+      text: coach === 'sora'
+        ? `상대에게 ${n}수 강제 체크메이트 수순을 허용해요. (${lineSan(fenAfter.fen(), replyPv, Math.min(n * 2 - 1, 5))})`
+        : `이 수는 상대에게 ${n}수 안에 체크메이트당하는 길을 열어줘요. (${lineSan(fenAfter.fen(), replyPv, Math.min(n * 2 - 1, 5))})`,
+      badVoice: 'bad_allow_mate',
+    };
   }
 
   // 2. Missed forced checkmate
   if (mBest > 0 && mAfter <= 0 && bestSan) {
-    return mBest === 1
-      ? (coach === 'sora'
-          ? `${josa(bestSan, '으로')} 즉시 경기를 끝내는 1수 체크메이트가 있었어요!`
-          : `아까워요! ${josa(bestSan, '으로')} 바로 체크메이트할 수 있었어요!`)
-      : (coach === 'sora'
-          ? `${josa(bestSan, '으로')} 시작하는 ${mBest}수 강제 체크메이트 수순을 놓쳤어요!`
-          : `${mBest}수 메이트 기회가 있었어요! ${josa(bestSan, '으로')} 공격을 시작할 수 있었답니다.`);
+    return {
+      text: mBest === 1
+        ? (coach === 'sora'
+            ? `${josa(bestSan, '으로')} 즉시 경기를 끝내는 1수 체크메이트가 있었어요!`
+            : `아까워요! ${josa(bestSan, '으로')} 바로 체크메이트할 수 있었어요!`)
+        : (coach === 'sora'
+            ? `${josa(bestSan, '으로')} 시작하는 ${mBest}수 강제 체크메이트 수순을 놓쳤어요!`
+            : `${mBest}수 메이트 기회가 있었어요! ${josa(bestSan, '으로')} 공격을 시작할 수 있었답니다.`),
+      badVoice: 'bad_miss_mate',
+    };
   }
 
   // 3. Accidental stalemate / draw from winning position
   if (after?.terminal && after.terminal.cp === 0) {
-    return coach === 'sora'
-      ? '유리한 국면에서 스테일메이트나 무승부를 허용해 승리를 놓쳤어요!'
-      : '앗, 상대 킹이 움직일 곳이 없어 무승부가 되어 버렸어요!';
+    return {
+      text: coach === 'sora'
+        ? '유리한 국면에서 스테일메이트나 무승부를 허용해 승리를 놓쳤어요!'
+        : '앗, 상대 킹이 움직일 곳이 없어 무승부가 되어 버렸어요!',
+      badVoice: 'bad_stalemate',
+    };
   }
 
   // 4. Concrete tactical / material loss
@@ -1397,17 +1486,26 @@ function explainBadMove(fenBefore, move, color, before, after, bestSan, ply = 20
         if (reply.to === move.to) {
           const defended = fenAfter.attackers(move.to, color).length > 0;
           if (defended) {
-            return coach === 'sora'
-              ? `상대가 ${josa(replySan, '으로')} 잡으면 더 낮은 가치의 기물과 교환되어 물질적 손실이 발생해요.`
-              : `상대가 ${josa(replySan, '으로')} ${josa(piece, '을')} 잡을 수 있어요. 더 값싼 기물에게 잡히면 손해예요.`;
+            return {
+              text: coach === 'sora'
+                ? `상대가 ${josa(replySan, '으로')} 잡으면 더 낮은 가치의 기물과 교환되어 물질적 손실이 발생해요.`
+                : `상대가 ${josa(replySan, '으로')} ${josa(piece, '을')} 잡을 수 있어요. 더 값싼 기물에게 잡히면 손해예요.`,
+              badVoice: 'bad_bad_trade',
+            };
           }
-          return coach === 'sora'
-            ? `${move.to} 칸에 수비가 없어요. 상대가 ${josa(replySan, '으로')} 공짜로 ${josa(piece, '을')} 따내요!`
-            : `방금 둔 ${josa(piece, '이')} 보호받지 못하고 있어요! 상대가 ${josa(replySan, '으로')} 그냥 잡을 수 있어요.`;
+          return {
+            text: coach === 'sora'
+              ? `${move.to} 칸에 수비가 없어요. 상대가 ${josa(replySan, '으로')} 공짜로 ${josa(piece, '을')} 따내요!`
+              : `방금 둔 ${josa(piece, '이')} 보호받지 못하고 있어요! 상대가 ${josa(replySan, '으로')} 그냥 잡을 수 있어요.`,
+            badVoice: 'bad_hang_piece',
+          };
         }
-        return coach === 'sora'
-          ? `수비 공백이 생겨 상대가 ${josa(replySan, '으로')} 무방비 상태인 ${josa(piece, '을')} 바로 획득해요.`
-          : `이 수 때문에 지켜야 할 ${josa(piece, '이')} 위험해졌어요. 상대가 ${josa(replySan, '으로')} 잡을 수 있어요.`;
+        return {
+          text: coach === 'sora'
+            ? `수비 공백이 생겨 상대가 ${josa(replySan, '으로')} 무방비 상태인 ${josa(piece, '을')} 바로 획득해요.`
+            : `이 수 때문에 지켜야 할 ${josa(piece, '이')} 위험해졌어요. 상대가 ${josa(replySan, '으로')} 잡을 수 있어요.`,
+          badVoice: 'bad_hang_piece',
+        };
       }
 
       if (reply && replySan) {
@@ -1418,56 +1516,77 @@ function explainBadMove(fenBefore, move, color, before, after, bestSan, ply = 20
         const forks = threatenedBy(afterReply, reply.to, color).filter((p) => p.type === 'k' || VALUES[p.type] >= 3);
         if (forks.length >= 2) {
           const forkedNames = listKo(forks.slice(0, 2).map((p) => PIECE_KO[p.type]));
-          return coach === 'sora'
-            ? `상대의 ${josa(replySan, '이')} ${josa(forkedNames, '을')} 동시에 노리는 포크라 ${josa(piece, '을')} 잃게 돼요!`
-            : `상대에게 ${josa(replySan, '으로')} ${josa(forkedNames, '을')} 동시에 노리는 포크를 허용해서 ${josa(piece, '을')} 잃어요.`;
+          return {
+            text: coach === 'sora'
+              ? `상대의 ${josa(replySan, '이')} ${josa(forkedNames, '을')} 동시에 노리는 포크라 ${josa(piece, '을')} 잃게 돼요!`
+              : `상대에게 ${josa(replySan, '으로')} ${josa(forkedNames, '을')} 동시에 노리는 포크를 허용해서 ${josa(piece, '을')} 잃어요.`,
+            badVoice: 'bad_allow_fork',
+          };
         }
 
         const pin = detectPinFromSquare(afterReply, reply.to, enemy);
         if (pin) {
-          return coach === 'sora'
-            ? `상대가 ${josa(replySan, '으로')} 날카로운 핀을 걸어 결국 ${josa(piece, '을')} 회수해요!`
-            : `상대가 ${josa(replySan, '으로')} 핀을 걸어서 꼼짝 못 하고 ${josa(piece, '을')} 잃게 돼요.`;
+          return {
+            text: coach === 'sora'
+              ? `상대가 ${josa(replySan, '으로')} 날카로운 핀을 걸어 결국 ${josa(piece, '을')} 회수해요!`
+              : `상대가 ${josa(replySan, '으로')} 핀을 걸어서 꼼짝 못 하고 ${josa(piece, '을')} 잃게 돼요.`,
+            badVoice: 'bad_allow_pin',
+          };
         }
 
         const skewer = detectSkewerFromSquare(afterReply, reply.to, enemy);
         if (skewer) {
-          return coach === 'sora'
-            ? `상대의 ${josa(replySan, '이')} 스큐어 전술로 관통해 뒤쪽 ${josa(piece, '을')} 잃게 돼요!`
-            : `상대가 ${josa(replySan, '으로')} 스큐어를 걸어 뒤에 있는 ${josa(piece, '을')} 잡아가요.`;
+          return {
+            text: coach === 'sora'
+              ? `상대의 ${josa(replySan, '이')} 스큐어 전술로 관통해 뒤쪽 ${josa(piece, '을')} 잃게 돼요!`
+              : `상대가 ${josa(replySan, '으로')} 스큐어를 걸어 뒤에 있는 ${josa(piece, '을')} 잡아가요.`,
+            badVoice: 'bad_allow_tactic',
+          };
         }
 
         const disc = repObj && detectDiscovered(afterReply, repObj, enemy);
         if (disc) {
-          return coach === 'sora'
-            ? `상대가 ${josa(replySan, '으로')} 디스커버드 전술을 터뜨려 ${josa(piece, '을')} 잃는 수순이에요!`
-            : `상대가 ${josa(replySan, '으로')} 숨겨진 공격 길을 열면서 결국 ${josa(piece, '을')} 잃게 돼요.`;
+          return {
+            text: coach === 'sora'
+              ? `상대가 ${josa(replySan, '으로')} 디스커버드 전술을 터뜨려 ${josa(piece, '을')} 잃는 수순이에요!`
+              : `상대가 ${josa(replySan, '으로')} 숨겨진 공격 길을 열면서 결국 ${josa(piece, '을')} 잃게 돼요.`,
+            badVoice: 'bad_allow_tactic',
+          };
         }
 
-        return coach === 'sora'
-          ? `상대의 정확한 반격 ${josa(replySan, '이')} 이어지면 강제 수순으로 ${josa(piece, '을')} 잃게 돼요.`
-          : `상대가 ${josa(replySan, '으로')} 날카롭게 반격하면 결국 ${josa(piece, '을')} 잃게 돼요.`;
+        return {
+          text: coach === 'sora'
+            ? `상대의 정확한 반격 ${josa(replySan, '이')} 이어지면 강제 수순으로 ${josa(piece, '을')} 잃게 돼요.`
+            : `상대가 ${josa(replySan, '으로')} 날카롭게 반격하면 결국 ${josa(piece, '을')} 잃게 돼요.`,
+          badVoice: 'bad_allow_tactic',
+        };
       }
     }
 
     if (missed.length && bestSan) {
       const mKo = PIECE_KO[missed[0]];
-      return coach === 'sora'
-        ? `${josa(bestSan, '으로')} 상대의 ${josa(mKo, '을')} 따내는 결정적 전술 기회를 놓쳤어요!`
-        : `아쉬워요! ${josa(bestSan, '으로')} 상대의 ${josa(mKo, '을')} 기분 좋게 잡을 수 있었어요.`;
+      return {
+        text: coach === 'sora'
+          ? `${josa(bestSan, '으로')} 상대의 ${josa(mKo, '을')} 따내는 결정적 전술 기회를 놓쳤어요!`
+          : `아쉬워요! ${josa(bestSan, '으로')} 상대의 ${josa(mKo, '을')} 기분 좋게 잡을 수 있었어요.`,
+        badVoice: 'bad_missed_capture',
+      };
     }
   }
 
   // 5. Concrete Opening & Positional Diagnostics (instead of generic eval numbers every time!)
   const backRank = color === 'w' ? '1' : '8';
   if (ply <= 12 && move.piece === 'q' && !move.captured) {
-    return coach === 'sora'
-      ? (replySan
-          ? `초반 이른 퀸 출격이라 상대가 ${josa(replySan, '으로')} 퀸을 압박하며 전개 템포를 빼앗아요.`
-          : '오프닝 초반에 퀸이 성급히 나오면 상대 기물 전개의 표적이 되어 템포를 잃어요.')
-      : (replySan
-          ? `초반에 퀸이 너무 일찍 나오면 상대가 ${josa(replySan, '으로')} 쫓아내며 빠르게 전개할 수 있어요.`
-          : '오프닝 초반에는 퀸을 일찍 꺼내기보다 나이트와 비숍을 먼저 깨우는 게 안전해요.');
+    return {
+      text: coach === 'sora'
+        ? (replySan
+            ? `초반 이른 퀸 출격이라 상대가 ${josa(replySan, '으로')} 퀸을 압박하며 전개 템포를 빼앗아요.`
+            : '오프닝 초반에 퀸이 성급히 나오면 상대 기물 전개의 표적이 되어 템포를 잃어요.')
+        : (replySan
+            ? `초반에 퀸이 너무 일찍 나오면 상대가 ${josa(replySan, '으로')} 쫓아내며 빠르게 전개할 수 있어요.`
+            : '오프닝 초반에는 퀸을 일찍 꺼내기보다 나이트와 비숍을 먼저 깨우는 게 안전해요.'),
+      badVoice: 'bad_early_queen',
+    };
   }
 
   if (ply <= 16 && (move.piece === 'n' || move.piece === 'b') && move.from[1] !== backRank && !move.captured) {
@@ -1477,41 +1596,56 @@ function explainBadMove(fenBefore, move, color, before, after, bestSan, ply = 20
       if (p && p.color === color && (p.type === 'n' || p.type === 'b')) undevel++;
     }
     if (undevel >= 2) {
-      return coach === 'sora'
-        ? '아직 전개되지 않은 기물이 남아 있는데 같은 기물을 또 움직여 전개 템포가 뒤처졌어요.'
-        : '이미 나온 기물을 여러 번 움직이기보다 아직 잠자고 있는 다른 기물을 먼저 전개해 보세요.';
+      return {
+        text: coach === 'sora'
+          ? '아직 전개되지 않은 기물이 남아 있는데 같은 기물을 또 움직여 전개 템포가 뒤처졌어요.'
+          : '이미 나온 기물을 여러 번 움직이기보다 아직 잠자고 있는 다른 기물을 먼저 전개해 보세요.',
+        badVoice: 'bad_pos_drop',
+      };
     }
   }
 
   if (ply >= 10 && ply <= 24 && (bestSan === 'O-O' || bestSan === 'O-O-O')) {
     const kSq = findKing(chBefore, color);
     if (kSq === (color === 'w' ? 'e1' : 'e8')) {
-      return coach === 'sora'
-        ? `중앙에 남은 킹이 위험에 노출돼요. 지금은 ${josa(bestSan, '으로')} 킹 안전을 확보할 타이밍이었어요.`
-        : `중앙이 열리기 전에 ${josa(bestSan, '으로')} 먼저 캐슬링해서 킹을 안전하게 지키는 게 좋았어요.`;
+      return {
+        text: coach === 'sora'
+          ? `중앙에 남은 킹이 위험에 노출돼요. 지금은 ${josa(bestSan, '으로')} 킹 안전을 확보할 타이밍이었어요.`
+          : `중앙이 열리기 전에 ${josa(bestSan, '으로')} 먼저 캐슬링해서 킹을 안전하게 지키는 게 좋았어요.`,
+        badVoice: 'bad_no_castle',
+      };
     }
   }
 
   if (ply <= 16 && move.piece === 'p' && ['a', 'h', 'g', 'b'].includes(move.from[0]) && !move.captured && bestSan && !['a', 'h'].includes(bestSan[0])) {
-    return coach === 'sora'
-      ? `측면 폰 전진으로 귀중한 초반 템포를 흘렸어요. 중앙과 기물 전개가 우선인 국면이에요.`
-      : `초반에는 구석 폰을 밀기보다 중앙을 차지하고 나이트·비숍을 먼저 꺼내는 게 훨씬 좋아요.`;
+    return {
+      text: coach === 'sora'
+        ? `측면 폰 전진으로 귀중한 초반 템포를 흘렸어요. 중앙과 기물 전개가 우선인 국면이에요.`
+        : `초반에는 구석 폰을 밀기보다 중앙을 차지하고 나이트·비숍을 먼저 꺼내는 게 훨씬 좋아요.`,
+      badVoice: 'bad_pos_drop',
+    };
   }
 
   if (start <= -3 && move.captured && VALUES[move.captured] >= 3) {
-    return coach === 'sora'
-      ? '기물이 불리한 상황에서 주력 기물을 교환하면 상대의 우위가 굳어져 역전 동력이 사라져요.'
-      : '기물이 부족할 때는 기물 교환을 피하고 복잡하게 기회를 노리는 편이 더 좋아요.';
+    return {
+      text: coach === 'sora'
+        ? '기물이 불리한 상황에서 주력 기물을 교환하면 상대의 우위가 굳어져 역전 동력이 사라져요.'
+        : '기물이 부족할 때는 기물 교환을 피하고 복잡하게 기회를 노리는 편이 더 좋아요.',
+      badVoice: 'bad_bad_trade',
+    };
   }
 
   if (move.piece === 'p' && ['f', 'g'].includes(move.from[0]) && ply <= 26) {
     const kSq = findKing(fenAfter, color);
     if (kSq && ['e', 'f', 'g', 'h'].includes(kSq[0])) {
-      return coach === 'sora'
-        ? (replySan
-            ? `킹 주변 방어 폰을 밀어 대각선 약점이 노출됐어요. 상대의 ${josa(replySan, '이')} 매섭게 파고드네요.`
-            : '킹 앞의 수비 폰을 성급히 전진시켜 킹 주변 대각선이 위험하게 열렸어요.')
-        : '킹을 지켜주던 앞쪽 폰을 밀어서 킹 주변 바람막이가 약해졌어요.';
+      return {
+        text: coach === 'sora'
+          ? (replySan
+              ? `킹 주변 방어 폰을 밀어 대각선 약점이 노출됐어요. 상대의 ${josa(replySan, '이')} 매섭게 파고드네요.`
+              : '킹 앞의 수비 폰을 성급히 전진시켜 킹 주변 대각선이 위험하게 열렸어요.')
+          : '킹을 지켜주던 앞쪽 폰을 밀어서 킹 주변 바람막이가 약해졌어요.',
+        badVoice: 'bad_king_shield',
+      };
     }
   }
 
@@ -1523,24 +1657,30 @@ function explainBadMove(fenBefore, move, color, before, after, bestSan, ply = 20
   const afterTxt = evalText(pov(afterEval));
 
   if (replySan) {
-    return pickFresh(
-      `posBad:${coach}`,
-      coach === 'sora'
-        ? [
-            `상대에게 좋은 반격 수인 ${josa(replySan, '을')} 내주어 형세가 ${bestEval}에서 ${josa(afterTxt, '으로')} 밀렸어요.`,
-            `상대가 ${josa(replySan, '으로')} 주도권을 잡을 수 있어요. 평가치가 ${bestEval}에서 ${josa(afterTxt, '으로')} 하락했네요.`,
-            `소극적인 선택이라 상대의 ${josa(replySan, '이')} 강력해져요. 평가가 ${bestEval}에서 ${josa(afterTxt, '으로')} 바뀌었어요.`,
-          ]
-        : [
-            `상대가 ${josa(replySan, '으로')} 기분 좋게 응수할 수 있어요. 평가가 ${bestEval}에서 ${josa(afterTxt, '으로')} 내려갔어요.`,
-            `상대에게 좋은 응수인 ${josa(replySan, '을')} 허용해 형세가 ${bestEval}에서 ${josa(afterTxt, '으로')} 아쉬워졌어요.`,
-            `조금 수동적인 수여서 상대가 ${josa(replySan, '으로')} 흐름을 가져가요. (${bestEval} → ${afterTxt})`,
-          ],
-    );
+    return {
+      text: pickFresh(
+        `posBad:${coach}`,
+        coach === 'sora'
+          ? [
+              `상대에게 좋은 반격 수인 ${josa(replySan, '을')} 내주어 형세가 ${bestEval}에서 ${josa(afterTxt, '으로')} 밀렸어요.`,
+              `상대가 ${josa(replySan, '으로')} 주도권을 잡을 수 있어요. 평가치가 ${bestEval}에서 ${josa(afterTxt, '으로')} 하락했네요.`,
+              `소극적인 선택이라 상대의 ${josa(replySan, '이')} 강력해져요. 평가가 ${bestEval}에서 ${josa(afterTxt, '으로')} 바뀌었어요.`,
+            ]
+          : [
+              `상대가 ${josa(replySan, '으로')} 기분 좋게 응수할 수 있어요. 평가가 ${bestEval}에서 ${josa(afterTxt, '으로')} 내려갔어요.`,
+              `상대에게 좋은 응수인 ${josa(replySan, '을')} 허용해 형세가 ${bestEval}에서 ${josa(afterTxt, '으로')} 아쉬워졌어요.`,
+              `조금 수동적인 수여서 상대가 ${josa(replySan, '으로')} 흐름을 가져가요. (${bestEval} → ${afterTxt})`,
+            ],
+      ),
+      badVoice: null,
+    };
   }
-  return coach === 'sora'
-    ? `포지션 주도권을 넘겨주어 평가치가 ${bestEval}에서 ${josa(afterTxt, '으로')} 하락했어요.`
-    : `조금 아쉬운 방향이라 내 기준 평가가 ${bestEval}에서 ${josa(afterTxt, '으로')} 바뀌었어요.`;
+  return {
+    text: coach === 'sora'
+      ? `포지션 주도권을 넘겨주어 평가치가 ${bestEval}에서 ${josa(afterTxt, '으로')} 하락했어요.`
+      : `조금 아쉬운 방향이라 내 기준 평가가 ${bestEval}에서 ${josa(afterTxt, '으로')} 바뀌었어요.`,
+    badVoice: null,
+  };
 }
 
 const withBest = (expl, bestSan, tail) => {
@@ -1594,11 +1734,15 @@ export function explainUserMove({
   const { streak, bounceBack } = computeFlowContext(history, color, cls, fenBefore, ply);
   let text = '';
   let showBest = false;
+  let voiceId = null;
 
   switch (cls) {
-    case 'book':
-      text = describeBookMove(opening, move, color, line.chess, persona);
+    case 'book': {
+      const book = describeBookMove(opening, move, color, line.chess, persona);
+      text = book.text;
+      voiceId = book.voiceId;
       break;
+    }
 
     case 'brilliant': {
       const ch = new Chess(fenBefore);
@@ -1617,6 +1761,7 @@ export function explainUserMove({
                 `와, 정말 예술적인 희생 체크메이트예요! 최고예요!`,
               ],
         );
+        voiceId = 'brilliant_mate';
       } else {
         const lead = pickFresh(
           `brill:${persona}`,
@@ -1633,6 +1778,7 @@ export function explainUserMove({
               ],
         );
         text = lead;
+        voiceId = pickVoice('brilliant', ['brilliant_1', 'brilliant_2']);
       }
       break;
     }
@@ -1652,20 +1798,25 @@ export function explainUserMove({
               '위기나 기회를 정확히 읽었네요! 정말 훌륭한 한 수예요.',
             ],
       );
-      text = `${lead} ${describeGoodMove(fenBefore, move, color, after, ply, line, persona)}`;
+      const good = describeGoodMove(fenBefore, move, color, after, ply, line, persona);
+      text = `${lead} ${good.text}`;
+      voiceId = good.motifVoice || pickVoice('great', ['great_1', 'great_2']);
       break;
     }
 
     case 'best': {
       let lead;
+      let flowVoice = null;
       if (bounceBack) {
         lead = persona === 'sora'
           ? '이전 실수를 즉시 만회하는 정확한 최선의 수예요!'
           : '흔들리지 않고 바로 최선의 수로 흐름을 멋지게 되찾았어요!';
+        flowVoice = 'best_bounceback';
       } else if (streak >= 3) {
         lead = persona === 'sora'
           ? `${streak}연속 최선의 수! 엔진 수준의 정확도예요.`
           : `와, ${streak}번 연속 최선의 수예요! 집중력이 대단해요!`;
+        flowVoice = 'best_streak';
       } else {
         lead = pickFresh(
           `best:${persona}`,
@@ -1688,8 +1839,11 @@ export function explainUserMove({
               ],
         );
       }
-      const detail = describeGoodMove(fenBefore, move, color, after, ply, line, persona);
-      text = detail.startsWith('체크메이트!') ? detail : `${lead} ${detail}`;
+      const good = describeGoodMove(fenBefore, move, color, after, ply, line, persona);
+      text = good.text.startsWith('체크메이트!') ? good.text : `${lead} ${good.text}`;
+      if (good.motifVoice === 'motif_mate') voiceId = 'motif_mate';
+      else if (flowVoice) voiceId = flowVoice;
+      else voiceId = good.motifVoice || pickVoice('best', ['best_1', 'best_2', 'best_3']);
       break;
     }
 
@@ -1710,7 +1864,9 @@ export function explainUserMove({
               '든든하고 믿음직한 한 수네요!',
             ],
       );
-      text = `${lead} ${describeGoodMove(fenBefore, move, color, after, ply, line, persona)}`;
+      const good = describeGoodMove(fenBefore, move, color, after, ply, line, persona);
+      text = `${lead} ${good.text}`;
+      voiceId = good.motifVoice || pickVoice('excellent', ['excellent_1', 'excellent_2']);
       break;
     }
 
@@ -1724,8 +1880,10 @@ export function explainUserMove({
       const tail = bestSan
         ? (persona === 'sora' ? `다만 ${josa(bestSan, '이')} 템포 면에서 조금 더 정교했어요.` : `다만 ${josa(bestSan, '이')} 조금 더 정확했어요.`)
         : '';
-      text = `${lead} ${describeGoodMove(fenBefore, move, color, after, ply, line, persona)} ${tail}`;
+      const good = describeGoodMove(fenBefore, move, color, after, ply, line, persona);
+      text = `${lead} ${good.text} ${tail}`;
       showBest = !!bestSan;
+      voiceId = good.motifVoice || pickVoice('good', ['good_1', 'good_2']);
       break;
     }
 
@@ -1739,8 +1897,10 @@ export function explainUserMove({
       const tail = bestSan
         ? (persona === 'sora' ? `${josa(bestSan, '이')} 더 정확한 수였어요.` : `${josa(bestSan, '을')} 두었으면 더 좋았어요.`)
         : '';
-      text = `${lead} ${withBest(explainBadMove(fenBefore, move, color, before, after, bestSan, ply, persona), bestSan, tail)}`;
+      const bad = explainBadMove(fenBefore, move, color, before, after, bestSan, ply, persona);
+      text = `${lead} ${withBest(bad.text, bestSan, tail)}`;
       showBest = true;
+      voiceId = bad.badVoice || pickVoice('inaccuracy', ['inaccuracy_1', 'inaccuracy_2', 'bad_pos_drop']);
       break;
     }
 
@@ -1754,8 +1914,10 @@ export function explainUserMove({
       const tail = bestSan
         ? (persona === 'sora' ? `정확한 대응은 ${josa(bestSan, '이었')}.` : `여기서는 ${josa(bestSan, '이')} 더 안전했어요.`)
         : '';
-      text = `${lead} ${withBest(explainBadMove(fenBefore, move, color, before, after, bestSan, ply, persona), bestSan, tail)}`;
+      const bad = explainBadMove(fenBefore, move, color, before, after, bestSan, ply, persona);
+      text = `${lead} ${withBest(bad.text, bestSan, tail)}`;
       showBest = true;
+      voiceId = bad.badVoice || pickVoice('mistake', ['mistake_1', 'mistake_2']);
       break;
     }
 
@@ -1775,8 +1937,10 @@ export function explainUserMove({
             ],
       );
       const tail = bestSan ? `${josa(bestSan, '이')} 찬스를 살리는 수였어요.` : '';
-      text = `${lead} ${withBest(explainBadMove(fenBefore, move, color, before, after, bestSan, ply, persona), bestSan, tail)}`;
+      const bad = explainBadMove(fenBefore, move, color, before, after, bestSan, ply, persona);
+      text = `${lead} ${withBest(bad.text, bestSan, tail)}`;
       showBest = true;
+      voiceId = bad.badVoice || pickVoice('miss', ['miss_1', 'miss_2']);
       break;
     }
 
@@ -1798,13 +1962,16 @@ export function explainUserMove({
       const tail = bestSan
         ? (persona === 'sora' ? `최선의 수는 ${josa(bestSan, '이었')}.` : `더 좋은 수는 ${josa(bestSan, '이었')}.`)
         : '';
-      text = `${lead} ${withBest(explainBadMove(fenBefore, move, color, before, after, bestSan, ply, persona), bestSan, tail)}`;
+      const bad = explainBadMove(fenBefore, move, color, before, after, bestSan, ply, persona);
+      text = `${lead} ${withBest(bad.text, bestSan, tail)}`;
       showBest = true;
+      voiceId = bad.badVoice || pickVoice('blunder', ['blunder_1', 'blunder_2']);
       break;
     }
 
     default:
       text = '';
+      voiceId = pickVoice('best', ['best_1', 'best_2', 'best_3']);
   }
 
   return {
@@ -1813,11 +1980,12 @@ export function explainUserMove({
     showBest,
     bestSan,
     bestLine: best ? lineSan(fenBefore, best.pv, 6) : '',
+    voiceId: validVoice(voiceId, 'best_1'),
   };
 }
 
 // ---- Public API: Coach Move Commentary -------------------------------------
-export function explainCoachMove({
+export function explainCoachMoveWithVoice({
   fenBefore, move, coachColor, opening, isBook, coachLoss = 0,
   coachKey = 'jun', coach, ply = 10,
 }) {
@@ -1827,98 +1995,117 @@ export function explainCoachMove({
   const user = opp(coachColor);
 
   if (ch.isCheckmate()) {
-    return pickFresh(
-      `coachMate:${persona}`,
-      persona === 'sora'
-        ? [
-            '체크메이트예요! 수읽기 대결이 즐거웠어요. 리뷰에서 승부처를 복기해 봐요.',
-            '체크메이트로 마무리할게요. 게임 리뷰에서 방어 수순을 함께 점검해 봐요!',
-          ]
-        : [
-            '체크메이트! 끝까지 좋은 승부였어요. 리뷰를 보며 함께 돌아봐요!',
-            '체크메이트예요. 잘 싸웠어요! 다음 판엔 훨씬 더 잘할 수 있을 거예요.',
-          ],
-    );
+    return {
+      text: pickFresh(
+        `coachMate:${persona}`,
+        persona === 'sora'
+          ? [
+              '체크메이트예요! 수읽기 대결이 즐거웠어요. 리뷰에서 승부처를 복기해 봐요.',
+              '체크메이트로 마무리할게요. 게임 리뷰에서 방어 수순을 함께 점검해 봐요!',
+            ]
+          : [
+              '체크메이트! 끝까지 좋은 승부였어요. 리뷰를 보며 함께 돌아봐요!',
+              '체크메이트예요. 잘 싸웠어요! 다음 판엔 훨씬 더 잘할 수 있을 거예요.',
+            ],
+      ),
+      voiceId: validVoice('coach_mate'),
+    };
   }
 
   // Intentional human-like slip at lower levels -> varied playful hints!
   if (coachLoss >= 0.12) {
-    return pickFresh(
-      `coachSlip:${persona}`,
-      persona === 'sora'
-        ? [
-            '앗, 제 수읽기에 빈틈이 생겼네요. 전술적으로 응징할 방법을 찾아보세요!',
-            '잠깐, 제가 약점을 노출한 것 같아요. 날카로운 반격 수를 계산해 보세요!',
-            '제 수에 허점이 있어요. 주도권을 단숨에 빼앗을 찬스예요!',
-            '방금 제 선택이 부정확했네요. 어디가 비었는지 전술 레이더를 켜보세요!',
-          ]
-        : [
-            '음, 제가 방금 실수한 것 같아요! 좋은 기회를 한번 찾아보세요!',
-            '앗, 제 수가 조금 허술했네요. 어떻게 공략하면 좋을지 천천히 살펴보세요!',
-            '살짝 빈틈을 보여드렸어요! 찬스를 살릴 멋진 수를 찾아볼까요?',
-            '제 진영에 약점이 생겼어요. 침착하게 노려보면 좋은 일이 생길 거예요!',
-          ],
-    );
+    return {
+      text: pickFresh(
+        `coachSlip:${persona}`,
+        persona === 'sora'
+          ? [
+              '앗, 제 수읽기에 빈틈이 생겼네요. 전술적으로 응징할 방법을 찾아보세요!',
+              '잠깐, 제가 약점을 노출한 것 같아요. 날카로운 반격 수를 계산해 보세요!',
+              '제 수에 허점이 있어요. 주도권을 단숨에 빼앗을 찬스예요!',
+              '방금 제 선택이 부정확했네요. 어디가 비었는지 전술 레이더를 켜보세요!',
+            ]
+          : [
+              '음, 제가 방금 실수한 것 같아요! 좋은 기회를 한번 찾아보세요!',
+              '앗, 제 수가 조금 허술했네요. 어떻게 공략하면 좋을지 천천히 살펴보세요!',
+              '살짝 빈틈을 보여드렸어요! 찬스를 살릴 멋진 수를 찾아볼까요?',
+              '제 진영에 약점이 생겼어요. 침착하게 노려보면 좋은 일이 생길 거예요!',
+            ],
+      ),
+      voiceId: pickVoice('coachSlip', ['coach_slip_1', 'coach_slip_2']),
+    };
   }
 
   // Book move
   if (isBook && opening) {
     const disp = shortOpeningName(opening);
-    return pickFresh(
-      `coachBook:${persona}`,
-      persona === 'sora'
-        ? [
-            `${josa(move.san, '으로')} 이론 수순을 이어갈게요. ${disp} 라인이에요.`,
-            `${disp} 정석에 따라 ${josa(move.san, '을')} 선택할게요.`,
-            `정석 수인 ${josa(move.san, '으로')} 중앙 균형을 맞출게요. (${disp})`,
-          ]
-        : [
-            `저는 정석대로 ${josa(move.san, '으로')} 둘게요. ${disp} 오프닝이에요.`,
-            `${disp} 흐름에 맞춰 ${josa(move.san, '을')} 두어 볼게요!`,
-            `이론에 있는 ${josa(move.san, '으로')} 응수할게요. 편안하게 다음 수를 준비해 봐요.`,
-          ],
-    );
+    return {
+      text: pickFresh(
+        `coachBook:${persona}`,
+        persona === 'sora'
+          ? [
+              `${josa(move.san, '으로')} 이론 수순을 이어갈게요. ${disp} 라인이에요.`,
+              `${disp} 정석에 따라 ${josa(move.san, '을')} 선택할게요.`,
+              `정석 수인 ${josa(move.san, '으로')} 중앙 균형을 맞출게요. (${disp})`,
+            ]
+          : [
+              `저는 정석대로 ${josa(move.san, '으로')} 둘게요. ${disp} 오프닝이에요.`,
+              `${disp} 흐름에 맞춰 ${josa(move.san, '을')} 두어 볼게요!`,
+              `이론에 있는 ${josa(move.san, '으로')} 응수할게요. 편안하게 다음 수를 준비해 봐요.`,
+            ],
+      ),
+      voiceId: validVoice('coach_book'),
+    };
   }
 
   // Check
   if (ch.inCheck()) {
     const kSq = findKing(ch, user);
     const dbl = kSq && ch.attackers(kSq, coachColor).length >= 2;
+    const checkVoice = pickVoice('coachCheck', ['coach_check_1', 'coach_check_2']);
     if (dbl) {
-      return persona === 'sora'
-        ? `${move.san} 더블 체크예요! 킹을 직접 움직여 피해야 해요.`
-        : `${move.san} 더블 체크예요! 침착하게 킹이 피할 안전한 칸을 찾아보세요.`;
+      return {
+        text: persona === 'sora'
+          ? `${move.san} 더블 체크예요! 킹을 직접 움직여 피해야 해요.`
+          : `${move.san} 더블 체크예요! 침착하게 킹이 피할 안전한 칸을 찾아보세요.`,
+        voiceId: checkVoice,
+      };
     }
-    return pickFresh(
-      `coachCheck:${persona}`,
-      persona === 'sora'
-        ? [
-            `${move.san} 체크! 피할지, 막을지, 잡을지 정확히 계산해 보세요.`,
-            `${josa(move.san, '으로')} 체크를 걸어 템포를 가져올게요. 킹 안전을 확인하세요!`,
-            `${move.san} 체크예요! 세 가지 응수 방법 중 가장 유리한 수를 골라보세요.`,
-          ]
-        : [
-            `${move.san} 체크예요! 침착하게 킹을 지키는 방법을 찾아보세요.`,
-            `${josa(move.san, '으로')} 체크를 걸게요. 막거나 피하거나 잡을 수 있는지 살펴봐요!`,
-            `${move.san} 체크! 당황하지 말고 안전한 응수를 골라보세요.`,
-          ],
-    );
+    return {
+      text: pickFresh(
+        `coachCheck:${persona}`,
+        persona === 'sora'
+          ? [
+              `${move.san} 체크! 피할지, 막을지, 잡을지 정확히 계산해 보세요.`,
+              `${josa(move.san, '으로')} 체크를 걸어 템포를 가져올게요. 킹 안전을 확인하세요!`,
+              `${move.san} 체크예요! 세 가지 응수 방법 중 가장 유리한 수를 골라보세요.`,
+            ]
+          : [
+              `${move.san} 체크예요! 침착하게 킹을 지키는 방법을 찾아보세요.`,
+              `${josa(move.san, '으로')} 체크를 걸게요. 막거나 피하거나 잡을 수 있는지 살펴봐요!`,
+              `${move.san} 체크! 당황하지 말고 안전한 응수를 골라보세요.`,
+            ],
+      ),
+      voiceId: checkVoice,
+    };
   }
 
   // Castling
   if (move.flags.includes('k') || move.flags.includes('q')) {
-    return pickFresh(
-      `coachCastle:${persona}`,
-      persona === 'sora'
-        ? [
-            '캐슬링으로 킹을 안전지대에 두고 중앙에 룩을 연결할게요.',
-            '먼저 캐슬링으로 수비 구조를 완성하고 중반전을 준비할게요.',
-          ]
-        : [
-            '저는 캐슬링으로 킹을 안전한 집에 먼저 넣어둘게요!',
-            '캐슬링으로 킹을 든든하게 보호하고 룩을 깨울게요.',
-          ],
-    );
+    return {
+      text: pickFresh(
+        `coachCastle:${persona}`,
+        persona === 'sora'
+          ? [
+              '캐슬링으로 킹을 안전지대에 두고 중앙에 룩을 연결할게요.',
+              '먼저 캐슬링으로 수비 구조를 완성하고 중반전을 준비할게요.',
+            ]
+          : [
+              '저는 캐슬링으로 킹을 안전한 집에 먼저 넣어둘게요!',
+              '캐슬링으로 킹을 든든하게 보호하고 룩을 깨울게요.',
+            ],
+      ),
+      voiceId: validVoice('coach_castle'),
+    };
   }
 
   // Tactical threats by coach (Fork / Pin / Direct threat)
@@ -1926,108 +2113,140 @@ export function explainCoachMove({
   const bigThreats = threats.filter((p) => VALUES[p.type] >= 3);
   if (bigThreats.length >= 2 && isSquareSafeFor(ch, move.to, coachColor)) {
     const names = listKo(bigThreats.slice(0, 2).map((p) => PIECE_KO[p.type]));
-    return persona === 'sora'
-      ? `${josa(move.san, '으로')} 당신의 ${josa(names, '을')} 동시에 겨냥하는 포크예요!`
-      : `${josa(move.san, '은')} 포크예요! ${josa(names, '을')} 동시에 노리고 있으니 조심하세요.`;
+    return {
+      text: persona === 'sora'
+        ? `${josa(move.san, '으로')} 당신의 ${josa(names, '을')} 동시에 겨냥하는 포크예요!`
+        : `${josa(move.san, '은')} 포크예요! ${josa(names, '을')} 동시에 노리고 있으니 조심하세요.`,
+      voiceId: validVoice('coach_fork'),
+    };
   }
 
   const pin = detectPinFromSquare(ch, move.to, coachColor);
   if (pin) {
-    return persona === 'sora'
-      ? `${josa(move.san, '으로')} 당신의 ${josa(PIECE_KO[pin.pinned.type], '에')} 핀 압박을 걸어볼게요.`
-      : `${josa(move.san, '으로')} ${josa(PIECE_KO[pin.pinned.type], '을')} 핀으로 묶어두었어요. 어떻게 풀어낼까요?`;
+    return {
+      text: persona === 'sora'
+        ? `${josa(move.san, '으로')} 당신의 ${josa(PIECE_KO[pin.pinned.type], '에')} 핀 압박을 걸어볼게요.`
+        : `${josa(move.san, '으로')} ${josa(PIECE_KO[pin.pinned.type], '을')} 핀으로 묶어두었어요. 어떻게 풀어낼까요?`,
+      voiceId: validVoice('coach_pin'),
+    };
   }
 
   if (threats.length === 1 && isSquareSafeFor(ch, move.to, coachColor)) {
     const t = threats[0];
-    return pickFresh(
-      `coachThreat:${persona}`,
-      persona === 'sora'
-        ? [
-            `${josa(move.san, '으로')} ${t.square}의 ${josa(PIECE_KO[t.type], '을')} 압박할게요. 수비 수순을 계산해 보세요.`,
-            `${move.san}! ${t.square} ${josa(PIECE_KO[t.type], '을')} 겨냥했어요. 피할지 지킬지 판단해 보세요.`,
-          ]
-        : [
-            `${josa(move.san, '으로')} ${t.square}에 있는 ${josa(PIECE_KO[t.type], '을')} 노리고 있어요. 어떻게 지킬까요?`,
-            `${josa(move.san, '을')} 두어 ${t.square} ${josa(PIECE_KO[t.type], '에')} 질문을 던져볼게요!`,
-          ],
-    );
+    return {
+      text: pickFresh(
+        `coachThreat:${persona}`,
+        persona === 'sora'
+          ? [
+              `${josa(move.san, '으로')} ${t.square}의 ${josa(PIECE_KO[t.type], '을')} 압박할게요. 수비 수순을 계산해 보세요.`,
+              `${move.san}! ${t.square} ${josa(PIECE_KO[t.type], '을')} 겨냥했어요. 피할지 지킬지 판단해 보세요.`,
+            ]
+          : [
+              `${josa(move.san, '으로')} ${t.square}에 있는 ${josa(PIECE_KO[t.type], '을')} 노리고 있어요. 어떻게 지킬까요?`,
+              `${josa(move.san, '을')} 두어 ${t.square} ${josa(PIECE_KO[t.type], '에')} 질문을 던져볼게요!`,
+            ],
+      ),
+      voiceId: validVoice('coach_threat'),
+    };
   }
 
   // Captures
   if (move.captured) {
     const cKo = PIECE_KO[move.captured];
-    return pickFresh(
-      `coachCap:${persona}`,
-      persona === 'sora'
-        ? [
-            `${josa(move.san, '으로')} ${josa(cKo, '을')} 정리하며 국면을 전환할게요.`,
-            `${josa(move.san, '으로')} ${josa(cKo, '을')} 잡을게요. 되잡는 수순을 잘 계산해 보세요.`,
-            `${move.san}! ${josa(cKo, '을')} 교환해 볼게요.`,
-          ]
-        : [
-            `${josa(move.san, '으로')} ${josa(cKo, '을')} 잡을게요. 차분하게 다음 수를 이어가 봐요!`,
-            `${josa(move.san, '으로')} ${josa(cKo, '과')} 교환할게요. 당신 차례예요!`,
-            `${josa(cKo, '을')} 잡으면서 ${josa(move.san, '으로')} 두었어요.`,
-          ],
-    );
+    return {
+      text: pickFresh(
+        `coachCap:${persona}`,
+        persona === 'sora'
+          ? [
+              `${josa(move.san, '으로')} ${josa(cKo, '을')} 정리하며 국면을 전환할게요.`,
+              `${josa(move.san, '으로')} ${josa(cKo, '을')} 잡을게요. 되잡는 수순을 잘 계산해 보세요.`,
+              `${move.san}! ${josa(cKo, '을')} 교환해 볼게요.`,
+            ]
+          : [
+              `${josa(move.san, '으로')} ${josa(cKo, '을')} 잡을게요. 차분하게 다음 수를 이어가 봐요!`,
+              `${josa(move.san, '으로')} ${josa(cKo, '과')} 교환할게요. 당신 차례예요!`,
+              `${josa(cKo, '을')} 잡으면서 ${josa(move.san, '으로')} 두었어요.`,
+            ],
+      ),
+      voiceId: validVoice('coach_capture'),
+    };
   }
 
   // Positional / phase-specific coach remarks
+  const idleVoice = pickVoice('coachIdle', ['coach_idle_1', 'coach_idle_2']);
   const { total } = countAllPieces(ch);
   const backRank = coachColor === 'w' ? '1' : '8';
   if (total <= 14 && move.piece === 'k') {
-    return persona === 'sora'
-      ? `${josa(move.san, '으로')} 엔드게임에서 킹을 중앙 전투에 합류시킬게요.`
-      : `엔드게임이니 저도 ${josa(move.san, '으로')} 킹을 슬슬 중앙으로 움직여 볼게요!`;
+    return {
+      text: persona === 'sora'
+        ? `${josa(move.san, '으로')} 엔드게임에서 킹을 중앙 전투에 합류시킬게요.`
+        : `엔드게임이니 저도 ${josa(move.san, '으로')} 킹을 슬슬 중앙으로 움직여 볼게요!`,
+      voiceId: idleVoice,
+    };
   }
   if (total <= 14 && move.piece === 'p' && isPassedPawn(ch, move.to, coachColor)) {
-    return persona === 'sora'
-      ? `${josa(move.san, '으로')} 통과폰을 전진시켜 승진 압박을 높일게요.`
-      : `${josa(move.san, '으로')} 통과폰을 한 칸 밀어볼게요. 잘 막아보세요!`;
+    return {
+      text: persona === 'sora'
+        ? `${josa(move.san, '으로')} 통과폰을 전진시켜 승진 압박을 높일게요.`
+        : `${josa(move.san, '으로')} 통과폰을 한 칸 밀어볼게요. 잘 막아보세요!`,
+      voiceId: idleVoice,
+    };
   }
   if (move.piece === 'r' && fileState(ch, move.to[0], coachColor) !== 'closed') {
-    return persona === 'sora'
-      ? `${josa(move.san, '으로')} ${move.to[0]}파일에 룩을 배치해 라인을 장악할게요.`
-      : `${josa(move.san, '으로')} 열린 줄에 룩을 세워 길을 잡아볼게요.`;
+    return {
+      text: persona === 'sora'
+        ? `${josa(move.san, '으로')} ${move.to[0]}파일에 룩을 배치해 라인을 장악할게요.`
+        : `${josa(move.san, '으로')} 열린 줄에 룩을 세워 길을 잡아볼게요.`,
+      voiceId: idleVoice,
+    };
   }
   if (ply <= 18 && (move.piece === 'n' || move.piece === 'b') && move.from[1] === backRank) {
-    return pickFresh(
-      `coachDev:${persona}`,
-      persona === 'sora'
-        ? [
-            `${josa(move.san, '으로')} ${josa(PIECE_KO[move.piece], '을')} 전개해 중앙 통제에 가세할게요.`,
-            `${move.san}. 기물 활동성을 높이며 다음 전술을 준비할게요.`,
-          ]
-        : [
-            `저는 ${josa(move.san, '으로')} ${josa(PIECE_KO[move.piece], '을')} 자연스럽게 전개할게요.`,
-            `${josa(move.san, '으로')} 기물을 하나 더 깨웠어요. 당신 차례예요!`,
-          ],
-    );
+    return {
+      text: pickFresh(
+        `coachDev:${persona}`,
+        persona === 'sora'
+          ? [
+              `${josa(move.san, '으로')} ${josa(PIECE_KO[move.piece], '을')} 전개해 중앙 통제에 가세할게요.`,
+              `${move.san}. 기물 활동성을 높이며 다음 전술을 준비할게요.`,
+            ]
+          : [
+              `저는 ${josa(move.san, '으로')} ${josa(PIECE_KO[move.piece], '을')} 자연스럽게 전개할게요.`,
+              `${josa(move.san, '으로')} 기물을 하나 더 깨웠어요. 당신 차례예요!`,
+            ],
+      ),
+      voiceId: idleVoice,
+    };
   }
 
-  return pickFresh(
-    `coachIdle:${persona}`,
-    persona === 'sora'
-      ? [
-          `${josa(move.san, '으로')} 포지션을 정비할게요. 다음 계획을 세워보세요.`,
-          `${move.san}. 제 배치를 마쳤으니 이제 당신의 구상을 보여주세요.`,
-          `${josa(move.san, '으로')} 응수할게요. 상대의 의도와 약점을 함께 읽어보세요.`,
-          `${josa(move.san, '을')} 선택할게요. 서두르지 말고 후보 수를 비교해 보세요.`,
-          `제 선택은 ${josa(move.san, '이에요')} 중앙과 기물 활동성을 기준으로 좋은 수를 찾아보세요.`,
-        ]
-      : [
-          `저는 ${josa(move.san, '을')} 둘게요. 천천히 좋은 수를 찾아보세요!`,
-          `${josa(move.san, '으로')} 응수할게요. 막히면 언제든 힌트를 눌러도 괜찮아요!`,
-          `${move.san}! 이제 당신 차례예요. 어떤 계획이 좋을까요?`,
-          `차분하게 ${josa(move.san, '으로')} 두었어요. 편하게 생각하고 두어 보세요.`,
-          `${josa(move.san, '으로')} 진영을 다져볼게요. 당신의 멋진 한 수를 기다릴게요!`,
-        ],
-  );
+  return {
+    text: pickFresh(
+      `coachIdle:${persona}`,
+      persona === 'sora'
+        ? [
+            `${josa(move.san, '으로')} 포지션을 정비할게요. 다음 계획을 세워보세요.`,
+            `${move.san}. 제 배치를 마쳤으니 이제 당신의 구상을 보여주세요.`,
+            `${josa(move.san, '으로')} 응수할게요. 상대의 의도와 약점을 함께 읽어보세요.`,
+            `${josa(move.san, '을')} 선택할게요. 서두르지 말고 후보 수를 비교해 보세요.`,
+            `제 선택은 ${josa(move.san, '이에요')} 중앙과 기물 활동성을 기준으로 좋은 수를 찾아보세요.`,
+          ]
+        : [
+            `저는 ${josa(move.san, '을')} 둘게요. 천천히 좋은 수를 찾아보세요!`,
+            `${josa(move.san, '으로')} 응수할게요. 막히면 언제든 힌트를 눌러도 괜찮아요!`,
+            `${move.san}! 이제 당신 차례예요. 어떤 계획이 좋을까요?`,
+            `차분하게 ${josa(move.san, '으로')} 두었어요. 편하게 생각하고 두어 보세요.`,
+            `${josa(move.san, '으로')} 진영을 다져볼게요. 당신의 멋진 한 수를 기다릴게요!`,
+          ],
+    ),
+    voiceId: idleVoice,
+  };
+}
+
+export function explainCoachMove(opts) {
+  return explainCoachMoveWithVoice(opts).text;
 }
 
 // ---- Public API: Two-Step Hints --------------------------------------------
-export function hintText(fen, best, level, plyOrOpts = 99, maybeCoachKey = 'jun') {
+export function hintWithVoice(fen, best, level, plyOrOpts = 99, maybeCoachKey = 'jun') {
   let ply = 99;
   let coachRaw = maybeCoachKey;
   if (plyOrOpts && typeof plyOrOpts === 'object') {
@@ -2040,9 +2259,12 @@ export function hintText(fen, best, level, plyOrOpts = 99, maybeCoachKey = 'jun'
   }
   const persona = resolveCoach(coachRaw);
   if (!best?.pv?.[0]) {
-    return persona === 'sora'
-      ? '중앙 통제와 기물 안전을 먼저 점검하며 후보 수를 찾아보세요.'
-      : '천천히 중앙과 내 기물들이 안전한지 살펴보며 좋은 수를 찾아보세요!';
+    return {
+      text: persona === 'sora'
+        ? '중앙 통제와 기물 안전을 먼저 점검하며 후보 수를 찾아보세요.'
+        : '천천히 중앙과 내 기물들이 안전한지 살펴보며 좋은 수를 찾아보세요!',
+      voiceId: validVoice('hint1_general'),
+    };
   }
   const chBefore = new Chess(fen);
   const color = fen.split(' ')[1];
@@ -2052,199 +2274,269 @@ export function hintText(fen, best, level, plyOrOpts = 99, maybeCoachKey = 'jun'
   if (level === 1) {
     // Stage 1: Give piece & origin square + subtle strategic/tactical goal WITHOUT spoiling target square!
     if (chBefore.isCheckmate() || (best.mate && mateFor({ mate: best.mate }, color) > 0)) {
-      return persona === 'sora'
-        ? `결정타가 있어요! ${m.from}의 ${josa(pKo, '으로')} 체크메이트 수순을 계산해 보세요.`
-        : `승리를 결정지을 찬스예요! ${m.from}에 있는 ${josa(pKo, '으로')} 체크메이트를 노려보세요.`;
+      return {
+        text: persona === 'sora'
+          ? `결정타가 있어요! ${m.from}의 ${josa(pKo, '으로')} 체크메이트 수순을 계산해 보세요.`
+          : `승리를 결정지을 찬스예요! ${m.from}에 있는 ${josa(pKo, '으로')} 체크메이트를 노려보세요.`,
+        voiceId: validVoice('hint1_mate'),
+      };
     }
     if (m.flags.includes('k') || m.flags.includes('q')) {
-      return persona === 'sora'
-        ? '지금은 킹의 안전과 룩 연결을 동시에 해결할 타이밍이에요. 캐슬링을 검토해 보세요!'
-        : '킹을 안전한 집으로 옮기고 룩을 깨워줄 때예요. 캐슬링을 생각해 볼까요?';
+      return {
+        text: persona === 'sora'
+          ? '지금은 킹의 안전과 룩 연결을 동시에 해결할 타이밍이에요. 캐슬링을 검토해 보세요!'
+          : '킹을 안전한 집으로 옮기고 룩을 깨워줄 때예요. 캐슬링을 생각해 볼까요?',
+        voiceId: validVoice('hint1_castle'),
+      };
     }
     const wasHanging = hangingPiecesOf(new Chess(fen), color).some((p) => p.square === m.from);
     if (wasHanging) {
-      return persona === 'sora'
-        ? `${m.from}의 ${josa(pKo, '이')} 공격에 노출되어 있어요. 안전하면서 활동적인 칸으로 옮겨보세요.`
-        : `${m.from}에 있는 ${josa(pKo, '이')} 위험해요! 안전한 자리로 피할 곳을 찾아볼까요?`;
+      return {
+        text: persona === 'sora'
+          ? `${m.from}의 ${josa(pKo, '이')} 공격에 노출되어 있어요. 안전하면서 활동적인 칸으로 옮겨보세요.`
+          : `${m.from}에 있는 ${josa(pKo, '이')} 위험해요! 안전한 자리로 피할 곳을 찾아볼까요?`,
+        voiceId: validVoice('hint1_hang'),
+      };
     }
     if (m.captured) {
-      return persona === 'sora'
-        ? `${m.from}의 ${josa(pKo, '으로')} 상대 진영의 허점을 타격할 포획 수를 찾아보세요.`
-        : `${m.from}에 있는 ${josa(pKo, '으로')} 상대 기물을 기분 좋게 잡을 수 있는지 살펴보세요!`;
+      return {
+        text: persona === 'sora'
+          ? `${m.from}의 ${josa(pKo, '으로')} 상대 진영의 허점을 타격할 포획 수를 찾아보세요.`
+          : `${m.from}에 있는 ${josa(pKo, '으로')} 상대 기물을 기분 좋게 잡을 수 있는지 살펴보세요!`,
+        voiceId: validVoice('hint1_capture'),
+      };
     }
     const backRank = color === 'w' ? '1' : '8';
     if (ply <= 18 && (m.piece === 'n' || m.piece === 'b') && m.from[1] === backRank) {
-      return persona === 'sora'
-        ? `${m.from}에 잠들어 있는 ${josa(pKo, '을')} 중앙이 잘 보이는 활성 칸으로 전개해 보세요.`
-        : `아직 출발하지 않은 ${m.from}의 ${josa(pKo, '을')} 중앙 쪽으로 깨워 볼까요?`;
+      return {
+        text: persona === 'sora'
+          ? `${m.from}에 잠들어 있는 ${josa(pKo, '을')} 중앙이 잘 보이는 활성 칸으로 전개해 보세요.`
+          : `아직 출발하지 않은 ${m.from}의 ${josa(pKo, '을')} 중앙 쪽으로 깨워 볼까요?`,
+        voiceId: validVoice('hint1_develop'),
+      };
     }
-    return pickFresh(
-      `hint1:${persona}`,
-      persona === 'sora'
-        ? [
-            `${m.from}의 ${josa(pKo, '을')} 활용해 포지션 주도권을 높일 칸을 찾아보세요.`,
-            `핵심 기물은 ${m.from}의 ${pKo}이에요. 가장 날카로운 목표 칸을 계산해 보세요.`,
-            `${m.from}의 ${josa(pKo, '이')} 더 활발하게 활약할 수 있는 자리를 찾아보세요.`,
-          ]
-        : [
-            `${m.from}에 있는 ${josa(pKo, '을')} 더 좋은 자리로 움직여 볼까요?`,
-            `힌트를 드릴게요! ${m.from}의 ${josa(pKo, '이')} 갈 수 있는 멋진 칸을 찾아보세요.`,
-            `${m.from}의 ${josa(pKo, '을')} 활용하면 흐름이 훨씬 좋아져요. 어디가 좋을까요?`,
-          ],
-    );
+    return {
+      text: pickFresh(
+        `hint1:${persona}`,
+        persona === 'sora'
+          ? [
+              `${m.from}의 ${josa(pKo, '을')} 활용해 포지션 주도권을 높일 칸을 찾아보세요.`,
+              `핵심 기물은 ${m.from}의 ${pKo}이에요. 가장 날카로운 목표 칸을 계산해 보세요.`,
+              `${m.from}의 ${josa(pKo, '이')} 더 활발하게 활약할 수 있는 자리를 찾아보세요.`,
+            ]
+          : [
+              `${m.from}에 있는 ${josa(pKo, '을')} 더 좋은 자리로 움직여 볼까요?`,
+              `힌트를 드릴게요! ${m.from}의 ${josa(pKo, '이')} 갈 수 있는 멋진 칸을 찾아보세요.`,
+              `${m.from}의 ${josa(pKo, '을')} 활용하면 흐름이 훨씬 좋아져요. 어디가 좋을까요?`,
+            ],
+      ),
+      voiceId: validVoice('hint1_general'),
+    };
   }
 
   // Stage 2: Exact move + concrete tactical/positional reason
   const line = playLine(fen, best.pv, color, 8);
-  const reason = describeGoodMove(fen, m, color, { lines: [{ mate: best.mate }] }, ply, line, persona);
+  const { text: reason } = describeGoodMove(fen, m, color, { lines: [{ mate: best.mate }] }, ply, line, persona);
   const prefix = pickFresh(
     `hint2:${persona}`,
     persona === 'sora'
       ? [`추천 수는 ${josa(m.san, '이에요')}`, `${josa(m.san, '을')} 두어 보세요.`, `정확한 수는 ${josa(m.san, '이에요')}`]
       : [`${josa(m.san, '을')} 두어 보세요!`, `여기서는 ${josa(m.san, '이')} 참 좋아요!`, `${josa(m.san, '으로')} 두면 어떨까요?`],
   );
-  return `${prefix} ${reason}`.replace(/\s+/g, ' ').trim();
+  return {
+    text: `${prefix} ${reason}`.replace(/\s+/g, ' ').trim(),
+    voiceId: pickVoice('hint2', ['hint2_1', 'hint2_2']),
+  };
+}
+
+export function hintText(fen, best, level, plyOrOpts = 99, maybeCoachKey = 'jun') {
+  return hintWithVoice(fen, best, level, plyOrOpts, maybeCoachKey).text;
 }
 
 // ---- Public API: Game Over Summary -----------------------------------------
-export function gameOverText(result, userColor, coachKeyOrOpts = 'jun') {
+export function gameOverWithVoice(result, userColor, coachKeyOrOpts = 'jun') {
   const persona = resolveCoach(coachKeyOrOpts);
   const reason = result?.reason || '';
 
   if (result?.winner === userColor) {
-    return pickFresh(
-      `win:${persona}`,
-      persona === 'sora'
-        ? [
-            '축하해요, 깔끔한 승리예요! 게임 리뷰에서 정확도와 핵심 전술 수순을 확인해 보세요.',
-            '훌륭한 수읽기로 승리를 거뒀네요! 리뷰에서 오늘 빛났던 최선의 수들을 복기해 봐요.',
-            '완벽한 마무리였어요! 게임 리뷰를 열어 어느 순간에 승기를 잡았는지 분석해 보세요.',
-          ]
-        : [
-            '축하해요, 멋지게 승리했어요! 게임 리뷰에서 내가 둔 좋은 수들을 확인해 보세요.',
-            '정말 잘 싸워서 이겼어요! 리뷰를 보면서 오늘 잘했던 장면들을 함께 칭찬해 봐요.',
-            '승리를 축하해요! 차근차근 집중한 보람이 있네요. 게임 리뷰도 꼭 살펴보세요!',
-          ],
-    );
+    return {
+      text: pickFresh(
+        `win:${persona}`,
+        persona === 'sora'
+          ? [
+              '축하해요, 깔끔한 승리예요! 게임 리뷰에서 정확도와 핵심 전술 수순을 확인해 보세요.',
+              '훌륭한 수읽기로 승리를 거뒀네요! 리뷰에서 오늘 빛났던 최선의 수들을 복기해 봐요.',
+              '완벽한 마무리였어요! 게임 리뷰를 열어 어느 순간에 승기를 잡았는지 분석해 보세요.',
+            ]
+          : [
+              '축하해요, 멋지게 승리했어요! 게임 리뷰에서 내가 둔 좋은 수들을 확인해 보세요.',
+              '정말 잘 싸워서 이겼어요! 리뷰를 보면서 오늘 잘했던 장면들을 함께 칭찬해 봐요.',
+              '승리를 축하해요! 차근차근 집중한 보람이 있네요. 게임 리뷰도 꼭 살펴보세요!',
+            ],
+      ),
+      voiceId: pickVoice('gameoverWin', ['gameover_win_1', 'gameover_win_2']),
+    };
   }
 
   if (result?.winner) {
     if (reason.includes('기권')) {
-      return pickFresh(
-        `resign:${persona}`,
+      return {
+        text: pickFresh(
+          `resign:${persona}`,
+          persona === 'sora'
+            ? [
+                '아쉽지만 다음 판을 기약해요! 게임 리뷰에서 형세가 기울었던 분기점을 정확히 짚어봐요.',
+                '수고했어요. 리뷰를 통해 어느 전술 구간에서 흐름이 넘어갔는지 복기하면 금방 강해져요.',
+              ]
+            : [
+                '수고 많았어요! 게임 리뷰에서 아쉬웠던 순간만 가볍게 확인하면 다음엔 훨씬 잘할 거예요.',
+                '괜찮아요, 한 판씩 배워가는 거예요! 리뷰에서 더 좋았던 수를 함께 찾아봐요.',
+              ],
+        ),
+        voiceId: validVoice('gameover_resign'),
+      };
+    }
+    return {
+      text: pickFresh(
+        `loss:${persona}`,
         persona === 'sora'
           ? [
-              '아쉽지만 다음 판을 기약해요! 게임 리뷰에서 형세가 기울었던 분기점을 정확히 짚어봐요.',
-              '수고했어요. 리뷰를 통해 어느 전술 구간에서 흐름이 넘어갔는지 복기하면 금방 강해져요.',
+              '이번 판은 제가 가져갔네요. 게임 리뷰에서 놓친 전술과 방어 포인트를 함께 분석해 봐요!',
+              '좋은 대국이었어요! 리뷰를 열어 실수가 나왔던 핵심 장면을 점검하면 실력이 훌쩍 늘 거예요.',
+              '수고했어요! 승패보다 복기가 더 중요해요. 게임 리뷰에서 최선의 수순을 확인해 보세요.',
             ]
           : [
-              '수고 많았어요! 게임 리뷰에서 아쉬웠던 순간만 가볍게 확인하면 다음엔 훨씬 잘할 거예요.',
-              '괜찮아요, 한 판씩 배워가는 거예요! 리뷰에서 더 좋았던 수를 함께 찾아봐요.',
+              '이번엔 제가 이겼지만 좋은 장면이 많았어요! 게임 리뷰에서 실수했던 부분만 함께 확인해 봐요.',
+              '끝까지 최선을 다해 정말 멋졌어요! 리뷰를 보며 다음 판 승리 비결을 찾아볼까요?',
+              '아쉽게 졌지만 실력은 이렇게 느는 거예요! 게임 리뷰에서 함께 차근차근 돌아봐요.',
             ],
-      );
-    }
-    return pickFresh(
-      `loss:${persona}`,
-      persona === 'sora'
-        ? [
-            '이번 판은 제가 가져갔네요. 게임 리뷰에서 놓친 전술과 방어 포인트를 함께 분석해 봐요!',
-            '좋은 대국이었어요! 리뷰를 열어 실수가 나왔던 핵심 장면을 점검하면 실력이 훌쩍 늘 거예요.',
-            '수고했어요! 승패보다 복기가 더 중요해요. 게임 리뷰에서 최선의 수순을 확인해 보세요.',
-          ]
-        : [
-            '이번엔 제가 이겼지만 좋은 장면이 많았어요! 게임 리뷰에서 실수했던 부분만 함께 확인해 봐요.',
-            '끝까지 최선을 다해 정말 멋졌어요! 리뷰를 보며 다음 판 승리 비결을 찾아볼까요?',
-            '아쉽게 졌지만 실력은 이렇게 느는 거예요! 게임 리뷰에서 함께 차근차근 돌아봐요.',
-          ],
-    );
+      ),
+      voiceId: pickVoice('gameoverLoss', ['gameover_loss_1', 'gameover_loss_2']),
+    };
   }
 
   if (reason.includes('스테일메이트')) {
-    return persona === 'sora'
-      ? '스테일메이트 무승부예요! 마지막 순간 킹의 도주로 계산이 승부를 갈랐네요. 리뷰로 확인해 봐요.'
-      : '스테일메이트로 무승부가 되었어요! 체스에서 종종 나오는 극적인 장면이에요. 리뷰로 돌아볼까요?';
+    return {
+      text: persona === 'sora'
+        ? '스테일메이트 무승부예요! 마지막 순간 킹의 도주로 계산이 승부를 갈랐네요. 리뷰로 확인해 봐요.'
+        : '스테일메이트로 무승부가 되었어요! 체스에서 종종 나오는 극적인 장면이에요. 리뷰로 돌아볼까요?',
+      voiceId: validVoice('gameover_draw'),
+    };
   }
   if (reason.includes('반복')) {
-    return persona === 'sora'
-      ? '3회 동형 반복 무승부예요. 서로 최선의 균형을 놓치지 않은 팽팽한 수읽기 대결이었네요!'
-      : '같은 국면이 세 번 반복되어 무승부예요! 한 치의 양보도 없는 팽팽한 명승부였어요.';
+    return {
+      text: persona === 'sora'
+        ? '3회 동형 반복 무승부예요. 서로 최선의 균형을 놓치지 않은 팽팽한 수읽기 대결이었네요!'
+        : '같은 국면이 세 번 반복되어 무승부예요! 한 치의 양보도 없는 팽팽한 명승부였어요.',
+      voiceId: validVoice('gameover_draw'),
+    };
   }
   if (reason.includes('부족')) {
-    return persona === 'sora'
-      ? '기물 부족 무승부예요. 마지막 기물까지 치열하게 교환된 엔드게임이었네요!'
-      : '남은 기물로는 체크메이트할 수 없어 기물 부족 무승부예요! 끝까지 집중력 있게 잘 두었어요.';
+    return {
+      text: persona === 'sora'
+        ? '기물 부족 무승부예요. 마지막 기물까지 치열하게 교환된 엔드게임이었네요!'
+        : '남은 기물로는 체크메이트할 수 없어 기물 부족 무승부예요! 끝까지 집중력 있게 잘 두었어요.',
+      voiceId: validVoice('gameover_draw'),
+    };
   }
-  return pickFresh(
-    `draw:${persona}`,
-    persona === 'sora'
-      ? [
-          `무승부예요 (${reason || '합의'}). 팽팽한 균형 감각이 돋보였어요! 리뷰에서 승부처를 확인해 봐요.`,
-          `치열한 접전 끝에 무승부네요 (${reason || '무승부'}). 게임 리뷰로 더 날카로운 수가 있었는지 살펴봐요!`,
-        ]
-      : [
-          `무승부예요 (${reason || '무승부'}). 끝까지 우열을 가리기 힘든 정말 좋은 승부였어요!`,
-          `사이좋게 무승부로 끝났네요 (${reason || '무승부'}). 게임 리뷰에서 오늘의 명장면을 확인해 봐요!`,
-        ],
-  );
+  return {
+    text: pickFresh(
+      `draw:${persona}`,
+      persona === 'sora'
+        ? [
+            `무승부예요 (${reason || '합의'}). 팽팽한 균형 감각이 돋보였어요! 리뷰에서 승부처를 확인해 봐요.`,
+            `치열한 접전 끝에 무승부네요 (${reason || '무승부'}). 게임 리뷰로 더 날카로운 수가 있었는지 살펴봐요!`,
+          ]
+        : [
+            `무승부예요 (${reason || '무승부'}). 끝까지 우열을 가리기 힘든 정말 좋은 승부였어요!`,
+            `사이좋게 무승부로 끝났네요 (${reason || '무승부'}). 게임 리뷰에서 오늘의 명장면을 확인해 봐요!`,
+          ],
+    ),
+    voiceId: validVoice('gameover_draw'),
+  };
+}
+
+export function gameOverText(result, userColor, coachKeyOrOpts = 'jun') {
+  return gameOverWithVoice(result, userColor, coachKeyOrOpts).text;
 }
 
 // ---- Optional Bonus Helpers for UI Greetings & Retry/Undo ------------------
-export function greetingText({ coachKey = 'jun', coach, userColor = 'w' } = {}) {
+export function greetingWithVoice({ coachKey = 'jun', coach, userColor = 'w' } = {}) {
   const persona = resolveCoach(coach || coachKey);
   if (userColor === 'w') {
-    return pickFresh(
-      `greetW:${persona}`,
+    return {
+      text: pickFresh(
+        `greetW:${persona}`,
+        persona === 'sora'
+          ? [
+              '안녕하세요, 코치 소라예요! 당신이 백이에요. 중앙을 노리는 첫 수로 주도권을 잡아보세요.',
+              '반가워요, 코치 소라입니다! 백번이니 먼저 첫 수를 두어 보세요. 수읽기와 전술을 꼼꼼히 짚어드릴게요.',
+            ]
+          : [
+              '안녕하세요, 코치 준이에요! 당신은 백이에요. 편하게 첫 수를 두어 보세요. 막히면 언제든 힌트를 눌러요!',
+              '반가워요, 코치 준이에요! 백으로 먼저 시작해 볼까요? 실수해도 괜찮으니 자신 있게 두어 보세요.',
+            ],
+      ),
+      voiceId: pickVoice('greetW', ['greet_w_1', 'greet_w_2']),
+    };
+  }
+  return {
+    text: pickFresh(
+      `greetB:${persona}`,
       persona === 'sora'
         ? [
-            '안녕하세요, 코치 소라예요! 당신이 백이에요. 중앙을 노리는 첫 수로 주도권을 잡아보세요.',
-            '반가워요, 코치 소라입니다! 백번이니 먼저 첫 수를 두어 보세요. 수읽기와 전술을 꼼꼼히 짚어드릴게요.',
+            '안녕하세요, 코치 소라예요! 당신은 흑이에요. 제 첫 수를 보고 중앙 대응 전략을 세워보세요.',
+            '반가워요, 코치 소라입니다! 흑번이시네요. 제가 먼저 출발할 테니 날카롭게 응수해 보세요!',
           ]
         : [
-            '안녕하세요, 코치 준이에요! 당신은 백이에요. 편하게 첫 수를 두어 보세요. 막히면 언제든 힌트를 눌러요!',
-            '반가워요, 코치 준이에요! 백으로 먼저 시작해 볼까요? 실수해도 괜찮으니 자신 있게 두어 보세요.',
+            '안녕하세요, 코치 준이에요! 당신은 흑이에요. 제가 먼저 한 수 둘 테니 차분하게 따라와 보세요!',
+            '반가워요, 코치 준이에요! 이번엔 흑으로 플레이하시네요. 제가 먼저 시작할게요!',
           ],
-    );
-  }
-  return pickFresh(
-    `greetB:${persona}`,
-    persona === 'sora'
-      ? [
-          '안녕하세요, 코치 소라예요! 당신은 흑이에요. 제 첫 수를 보고 중앙 대응 전략을 세워보세요.',
-          '반가워요, 코치 소라입니다! 흑번이시네요. 제가 먼저 출발할 테니 날카롭게 응수해 보세요!',
-        ]
-      : [
-          '안녕하세요, 코치 준이에요! 당신은 흑이에요. 제가 먼저 한 수 둘 테니 차분하게 따라와 보세요!',
-          '반가워요, 코치 준이에요! 이번엔 흑으로 플레이하시네요. 제가 먼저 시작할게요!',
-        ],
-  );
+    ),
+    voiceId: pickVoice('greetB', ['greet_b_1', 'greet_b_2']),
+  };
 }
 
-export function retryText({ coachKey = 'jun', coach, kind = 'retry' } = {}) {
+export function greetingText(opts = {}) {
+  return greetingWithVoice(opts).text;
+}
+
+export function retryWithVoice({ coachKey = 'jun', coach, kind = 'retry' } = {}) {
   const persona = resolveCoach(coach || coachKey);
   if (kind === 'undo') {
-    return pickFresh(
-      `undo:${persona}`,
+    return {
+      text: pickFresh(
+        `undo:${persona}`,
+        persona === 'sora'
+          ? [
+              '수를 되돌렸어요. 상대의 위협과 내 후보 수를 다시 비교해 보세요!',
+              '이전 국면으로 돌아왔어요. 더 정확한 전술 수순을 찾아보세요!',
+            ]
+          : [
+              '수를 되돌렸어요. 숨을 고르고 천천히 다시 생각해 보세요!',
+              '한 수 물렀어요! 이번엔 더 든든한 자리를 함께 찾아봐요.',
+            ],
+      ),
+      voiceId: validVoice('undo_1'),
+    };
+  }
+  return {
+    text: pickFresh(
+      `retry:${persona}`,
       persona === 'sora'
         ? [
-            '수를 되돌렸어요. 상대의 위협과 내 후보 수를 다시 비교해 보세요!',
-            '이전 국면으로 돌아왔어요. 더 정확한 전술 수순을 찾아보세요!',
+            '좋아요, 다시 계산해 봐요! 상대의 반격을 막으면서 주도권을 지키는 수를 찾아보세요.',
+            '다시 도전해 봐요! 기물들이 서로 연결되고 약점이 없는 최선의 수를 찾아보세요.',
           ]
         : [
-            '수를 되돌렸어요. 숨을 고르고 천천히 다시 생각해 보세요!',
-            '한 수 물렀어요! 이번엔 더 든든한 자리를 함께 찾아봐요.',
+            '좋아요, 다시 해봐요! 이번엔 훨씬 더 좋은 수를 찾을 수 있을 거예요.',
+            '좋은 자세예요! 천천히 보드 전체를 둘러보고 더 안전한 수를 골라보세요.',
           ],
-    );
-  }
-  return pickFresh(
-    `retry:${persona}`,
-    persona === 'sora'
-      ? [
-          '좋아요, 다시 계산해 봐요! 상대의 반격을 막으면서 주도권을 지키는 수를 찾아보세요.',
-          '다시 도전해 봐요! 기물들이 서로 연결되고 약점이 없는 최선의 수를 찾아보세요.',
-        ]
-      : [
-          '좋아요, 다시 해봐요! 이번엔 훨씬 더 좋은 수를 찾을 수 있을 거예요.',
-          '좋은 자세예요! 천천히 보드 전체를 둘러보고 더 안전한 수를 골라보세요.',
-        ],
-  );
+    ),
+    voiceId: validVoice('retry_1'),
+  };
+}
+
+export function retryText(opts = {}) {
+  return retryWithVoice(opts).text;
 }

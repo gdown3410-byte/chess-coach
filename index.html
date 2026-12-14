@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#302e2b" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <title>코치와 플레이 — 실시간 체스 코칭</title>
@@ -13,17 +13,24 @@
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
 </head>
 <body>
-  <div class="app">
+  <div id="app" class="app">
     <header class="topbar">
       <div class="brand">
         <span class="brand-mark">♞</span>
         <h1>코치와 플레이</h1>
+        <span id="top-level" class="top-level"></span>
       </div>
       <div class="topbar-right">
         <span id="engine-status" class="engine-status">엔진 불러오는 중…</span>
-        <button id="btn-new" class="btn btn-primary btn-sm">새 게임</button>
+        <button id="btn-voice-top" class="top-voice-btn" type="button" title="코치 음성 켜기/끄기" aria-label="코치 음성 켜기/끄기">🔊</button>
+        <button id="btn-new" class="btn btn-primary btn-sm" type="button">새 게임</button>
       </div>
     </header>
+
+    <div id="move-strip-bar" class="move-strip-bar" aria-label="모바일 기보 바">
+      <div id="move-strip" class="move-strip"></div>
+      <button id="btn-strip-moves" class="strip-more-btn" type="button" title="전체 기보 및 설정" aria-label="전체 기보 및 설정">📋</button>
+    </div>
 
     <main class="layout">
       <section class="board-col" aria-label="체스판">
@@ -47,11 +54,18 @@
           <span id="level-tag" class="level-tag"></span>
         </div>
 
-        <div class="coach-area">
+        <div id="coach-zone" class="coach-area">
           <div class="coach-row">
             <div class="coach-avatar-wrap">
-              <img id="coach-avatar" class="coach-avatar" alt="코치" />
-              <span id="coach-name" class="coach-name"></span>
+              <div class="coach-avatar-frame">
+                <img id="coach-avatar" class="coach-avatar" alt="코치" />
+                <span class="voice-wave" aria-hidden="true"><i></i><i></i><i></i></span>
+              </div>
+              <div class="coach-meta">
+                <span id="coach-name" class="coach-name"></span>
+                <span id="coach-elo-badge" class="coach-elo-badge"></span>
+              </div>
+              <div id="coach-caps" class="coach-caps"></div>
             </div>
             <div class="bubble-wrap">
               <div id="bubble" class="bubble" aria-live="polite"></div>
@@ -60,33 +74,58 @@
           </div>
         </div>
 
-        <div id="opening" class="opening hidden"></div>
+        <div id="panel-drawer" class="panel-drawer">
+          <div id="sheet-backdrop" class="sheet-backdrop"></div>
+          <div class="sheet-card" role="region" aria-label="기보 및 설정">
+            <div class="sheet-handle-bar">
+              <div class="sheet-pill"></div>
+              <div class="sheet-head-row">
+                <span class="sheet-title">기보 및 설정</span>
+                <button id="btn-sheet-close" class="modal-x sheet-x" type="button" aria-label="닫기">✕</button>
+              </div>
+            </div>
 
-        <div id="moves" class="moves"></div>
+            <div id="opening" class="opening hidden"></div>
 
-        <div class="nav">
-          <button id="nav-first" class="icon-btn" title="처음으로">⏮</button>
-          <button id="nav-prev" class="icon-btn" title="이전 수 (←)">◀</button>
-          <button id="nav-next" class="icon-btn" title="다음 수 (→)">▶</button>
-          <button id="nav-last" class="icon-btn" title="마지막으로">⏭</button>
-        </div>
+            <div id="moves" class="moves"></div>
 
-        <div class="controls">
-          <button id="btn-hint" class="ctrl"><span class="ico">💡</span><span class="lbl">힌트</span></button>
-          <button id="btn-undo" class="ctrl"><span class="ico">↶</span><span class="lbl">되돌리기</span></button>
-          <button id="btn-flip" class="ctrl"><span class="ico">⇅</span><span class="lbl">뒤집기</span></button>
-          <button id="btn-resign" class="ctrl"><span class="ico">⚑</span><span class="lbl">기권</span></button>
-          <button id="btn-settings" class="ctrl"><span class="ico">⚙</span><span class="lbl">설정</span></button>
-        </div>
+            <div class="nav">
+              <button id="nav-first" class="icon-btn" type="button" title="처음으로">⏮</button>
+              <button id="nav-prev" class="icon-btn" type="button" title="이전 수 (←)">◀</button>
+              <button id="nav-next" class="icon-btn" type="button" title="다음 수 (→)">▶</button>
+              <button id="nav-last" class="icon-btn" type="button" title="마지막으로">⏭</button>
+            </div>
 
-        <div id="settings" class="settings">
-          <label class="toggle"><input type="checkbox" data-setting="evalBar" /><span class="sw"></span>평가 막대</label>
-          <label class="toggle"><input type="checkbox" data-setting="badges" /><span class="sw"></span>수 평가 아이콘</label>
-          <label class="toggle"><input type="checkbox" data-setting="pause" /><span class="sw"></span>실수하면 코치가 기다림</label>
-          <label class="toggle"><input type="checkbox" data-setting="threats" /><span class="sw"></span>상대 위협 보기</label>
-          <label class="toggle"><input type="checkbox" data-setting="sound" /><span class="sw"></span>효과음</label>
+            <div class="controls">
+              <button id="btn-hint" class="ctrl" type="button"><span class="ico">💡</span><span class="lbl">힌트</span></button>
+              <button id="btn-undo" class="ctrl" type="button"><span class="ico">↶</span><span class="lbl">되돌리기</span></button>
+              <button id="btn-flip" class="ctrl" type="button"><span class="ico">⇅</span><span class="lbl">뒤집기</span></button>
+              <button id="btn-resign" class="ctrl" type="button"><span class="ico">⚑</span><span class="lbl">기권</span></button>
+              <button id="btn-settings" class="ctrl" type="button"><span class="ico">⚙</span><span class="lbl">설정</span></button>
+              <button id="btn-sheet-new" class="ctrl ctrl-mobile-new" type="button"><span class="ico">♞</span><span class="lbl">새 게임</span></button>
+            </div>
+
+            <div class="sheet-section-label">코치 및 보드 설정</div>
+            <div id="settings" class="settings">
+              <label class="toggle"><input type="checkbox" data-setting="voice" /><span class="sw"></span>코치 음성 (TTS)</label>
+              <label class="toggle"><input type="checkbox" data-setting="sound" /><span class="sw"></span>효과음</label>
+              <label class="toggle"><input type="checkbox" data-setting="evalBar" /><span class="sw"></span>평가 막대</label>
+              <label class="toggle"><input type="checkbox" data-setting="badges" /><span class="sw"></span>수 평가 아이콘</label>
+              <label class="toggle"><input type="checkbox" data-setting="pause" /><span class="sw"></span>실수하면 코치가 기다림</label>
+              <label class="toggle"><input type="checkbox" data-setting="threats" /><span class="sw"></span>상대 위협 보기</label>
+            </div>
+          </div>
         </div>
       </aside>
+
+      <nav id="mobile-dock" class="mobile-dock" aria-label="빠른 조작">
+        <button id="dock-hint" class="dock-btn dock-hint" type="button"><span class="ico">💡</span><span class="lbl">힌트</span></button>
+        <button id="dock-undo" class="dock-btn" type="button"><span class="ico">↶</span><span class="lbl">되돌리기</span></button>
+        <button id="dock-prev" class="dock-btn" type="button" aria-label="이전 수"><span class="ico">◀</span><span class="lbl">이전</span></button>
+        <button id="dock-next" class="dock-btn" type="button" aria-label="다음 수"><span class="ico">▶</span><span class="lbl">다음</span></button>
+        <button id="dock-voice" class="dock-btn" type="button"><span class="ico" id="dock-voice-ico">🔊</span><span class="lbl">음성</span></button>
+        <button id="dock-menu" class="dock-btn" type="button"><span class="ico">📋</span><span class="lbl">기보·설정</span></button>
+      </nav>
     </main>
   </div>
 

@@ -1,15 +1,19 @@
 // Interactive chessboard: click / drag moves, legal-move hints, promotion picker,
-// animated pieces, arrows, square marks and move-classification badges.
+// Chess.com-style animated pieces, mobile touch lift & target crosshair, arrows,
+// square marks and move-classification badges.
 import { PIECES } from './data/pieces.js';
 import { badgeSVG } from './classify.js';
 
 const FILES = 'abcdefgh';
+const SLIDE_MS = 125;
+const SLIDE_EASE = 'cubic-bezier(0.2, 0.85, 0.25, 1)';
 
 export class Board {
-  constructor(el, { onMove, canMove } = {}) {
+  constructor(el, { onMove, canMove, onIllegalMove } = {}) {
     this.el = el;
     this.onMove = onMove;
     this.canMove = canMove || (() => false);
+    this.onIllegalMove = onIllegalMove || null;
     this.orientation = 'w';
     this.pieceEls = new Map(); // square -> element
     this.legal = new Map(); // from -> [{to, promotion}]
@@ -17,12 +21,14 @@ export class Board {
     this.userArrows = [];
     this.userMarks = new Set();
     this.arrows = [];
+    this.lastDropped = null;
     this.build();
   }
 
   build() {
     this.el.innerHTML = '';
     this.el.classList.add('board');
+    this.el.style.touchAction = 'none';
     this.sqLayer = div('squares');
     this.squares = {};
     for (let i = 0; i < 64; i++) {
@@ -44,7 +50,7 @@ export class Board {
     this.el.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('pointermove', (e) => this.onPointerMove(e));
     window.addEventListener('pointerup', (e) => this.onPointerUp(e));
-    window.addEventListener('pointercancel', () => this.onPointerCancel());
+    window.addEventListener('pointercancel', (e) => this.onPointerCancel(e));
   }
 
   layoutSquares() {
@@ -94,19 +100,54 @@ export class Board {
     this.redrawOverlays();
   }
 
-  placeEl(el, sq, animate = true) {
+  placeEl(el, sq, animate = true, durationMs = SLIDE_MS) {
     const [x, y] = this.xy(sq);
-    el.classList.toggle('anim', animate);
-    el.style.transform = `translate(${x * 100}%, ${y * 100}%)`;
+    const targetTransform = `translate(${x * 100}%, ${y * 100}%)`;
+
+    if (el._slideTimer) {
+      clearTimeout(el._slideTimer);
+      el._slideTimer = null;
+    }
+
+    if (animate) {
+      el.classList.add('anim');
+      // Elevate sliding piece above stationary blockers so knights & castling rooks glide over pieces
+      el.style.zIndex = '8';
+      el.style.transition = `transform ${durationMs}ms ${SLIDE_EASE}`;
+      el.style.transform = targetTransform;
+      el._slideTimer = setTimeout(() => {
+        el._slideTimer = null;
+        el.classList.remove('anim');
+        if (!el.classList.contains('dragging')) {
+          el.style.zIndex = '';
+          el.style.transition = '';
+        }
+      }, durationMs + 12);
+    } else {
+      el.classList.remove('anim');
+      el.style.zIndex = '';
+      el.style.transition = 'none';
+      el.style.transform = targetTransform;
+      // Commit immediate snap so subsequent animated slides start cleanly from this square
+      void el.offsetWidth;
+      el.style.transition = '';
+    }
   }
 
-  /** Render a position. pieces: map sq -> code like 'wP' */
-  setPosition(board, { animate = true } = {}) {
+  /** Render a position. Accepts optional `{ animate = true, dropped = false }`. */
+  setPosition(board, { animate = true, dropped = false } = {}) {
     const next = new Map();
     for (const row of board) for (const p of row) if (p) next.set(p.square, p.color + p.type);
 
+    const recentDrop = this.lastDropped && (performance.now() - this.lastDropped.at < 350)
+      ? this.lastDropped
+      : null;
+    this.lastDropped = null;
+
     const old = new Map(this.pieceEls);
     const result = new Map();
+    const movedEntries = [];
+
     // 1. unchanged squares
     for (const [sq, code] of next) {
       const el = old.get(sq);
@@ -131,14 +172,33 @@ export class Board {
         const el = old.get(best);
         old.delete(best);
         next.delete(sq);
-        this.placeEl(el, sq, animate);
+        const wasHandDropped = dropped || Boolean(recentDrop && recentDrop.to === sq && recentDrop.from === best);
+        const pieceAnim = Boolean(animate && !wasHandDropped);
+        this.placeEl(el, sq, pieceAnim);
         result.set(sq, el);
+        movedEntries.push({ sq, el, pieceAnim });
       }
     }
-    // 3. removed pieces
-    for (const [, el] of old) {
-      el.classList.add('fade');
-      setTimeout(() => el.remove(), animate ? 160 : 0);
+    // 3. removed pieces (crisp ~90ms scale+fade capture exit rather than lingering 160ms)
+    const removedCount = old.size;
+    for (const [osq, el] of old) {
+      if (el._slideTimer) {
+        clearTimeout(el._slideTimer);
+        el._slideTimer = null;
+      }
+      if (animate) {
+        const [ox, oy] = this.xy(osq);
+        el.classList.remove('anim');
+        el.classList.add('fade');
+        el.style.zIndex = '1';
+        el.style.transformOrigin = '50% 50%';
+        el.style.transition = 'opacity 85ms ease-out, transform 85ms ease-out';
+        el.style.opacity = '0';
+        el.style.transform = `translate(${ox * 100}%, ${oy * 100}%) scale(0.74)`;
+        setTimeout(() => el.remove(), 92);
+      } else {
+        el.remove();
+      }
     }
     // 4. new pieces
     for (const [sq, code] of next) {
@@ -150,6 +210,30 @@ export class Board {
       result.set(sq, el);
     }
     this.pieceEls = result;
+
+    // 5. Subtle tactile micro-pop when a single piece lands on a capture
+    if ((animate || dropped || recentDrop) && removedCount === 1 && movedEntries.length === 1) {
+      const { sq, el, pieceAnim } = movedEntries[0];
+      const delay = pieceAnim ? SLIDE_MS - 8 : 0;
+      setTimeout(() => {
+        if (this.pieceEls.get(sq) !== el || el.classList.contains('dragging')) return;
+        el.classList.add('capture-land');
+        setTimeout(() => el.classList.remove('capture-land'), 180);
+        if (typeof el.animate === 'function') {
+          const [tx, ty] = this.xy(sq);
+          const base = `translate(${tx * 100}%, ${ty * 100}%)`;
+          try {
+            el.animate(
+              [
+                { transform: `${base} scale(1.07)` },
+                { transform: `${base} scale(1)` },
+              ],
+              { duration: 105, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1)' },
+            );
+          } catch { /* ignore */ }
+        }
+      }, delay);
+    }
   }
 
   setLegalMoves(moves) {
@@ -190,6 +274,41 @@ export class Board {
         add(m.to, this.pieceEls.has(m.to) || m.flags?.includes('e') ? 'capture-dot' : 'move-dot');
       }
     }
+    // Re-apply active drag target indicator if highlights redrew mid-drag
+    if (this.drag && this.drag.moved && this.drag.over) {
+      this.renderDragTarget(this.drag.over, this.drag.isTouch, this.drag.from);
+    }
+  }
+
+  clearDragGuides() {
+    this.hlLayer.querySelectorAll('.drag-over, .drag-guide').forEach((n) => n.remove());
+  }
+
+  renderDragTarget(over, isTouch, fromSq) {
+    this.clearDragGuides();
+    if (!over) return;
+    const [x, y] = this.xy(over);
+    const isLegal = Boolean(fromSq && (this.legal.get(fromSq) || []).some((m) => m.to === over));
+
+    if (isTouch) {
+      // Chess.com-style subtle file & rank crosshair bands so thumb never hides square alignment
+      const bandColor = isLegal ? 'rgba(255, 255, 255, 0.09)' : 'rgba(255, 255, 255, 0.045)';
+      const col = div('hl drag-guide');
+      col.style.cssText = `left:${x * 12.5}%;top:0;width:12.5%;height:100%;background:${bandColor};pointer-events:none;`;
+      const row = div('hl drag-guide');
+      row.style.cssText = `left:0;top:${y * 12.5}%;width:100%;height:12.5%;background:${bandColor};pointer-events:none;`;
+      this.hlLayer.append(col, row);
+    }
+
+    const h = div('hl drag-over' + (isTouch ? ' touch-over' : ''));
+    h.style.transform = `translate(${x * 100}%, ${y * 100}%)`;
+    if (isTouch) {
+      h.style.boxShadow = isLegal
+        ? 'inset 0 0 0 3.5px rgba(255, 255, 255, 0.94), inset 0 0 0 5.5px rgba(0, 0, 0, 0.30)'
+        : 'inset 0 0 0 2.5px rgba(255, 255, 255, 0.65)';
+      if (isLegal) h.style.background = 'rgba(255, 255, 80, 0.24)';
+    }
+    this.hlLayer.appendChild(h);
   }
 
   // ---- badges -----------------------------------------------------------
@@ -248,6 +367,7 @@ export class Board {
   // ---- interaction ------------------------------------------------------
   sqFromEvent(e) {
     const r = this.el.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
     const x = Math.floor(((e.clientX - r.left) / r.width) * 8);
     const y = Math.floor(((e.clientY - r.top) / r.height) * 8);
     if (x < 0 || x > 7 || y < 0 || y > 7) return null;
@@ -256,20 +376,22 @@ export class Board {
 
   onPointerDown(e) {
     if (this.promoPending) return;
+    if (this.drag) return; // ignore secondary multi-touch finger while dragging
     const sq = this.sqFromEvent(e);
     if (!sq) return;
     if (e.button === 2) {
       this.rightStart = sq;
       return;
     }
-    if (e.button !== 0) return;
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
     if (this.userArrows.length || this.userMarks.size) this.clearUserDrawings();
 
     const movable = this.canMove();
     if (this.selected && movable) {
       const targets = (this.legal.get(this.selected) || []).filter((m) => m.to === sq);
       if (targets.length) {
-        this.tryMove(this.selected, sq, targets);
+        e.preventDefault();
+        this.tryMove(this.selected, sq, targets, false);
         return;
       }
     }
@@ -279,37 +401,65 @@ export class Board {
       this.redrawHighlights();
       const el = this.pieceEls.get(sq);
       if (el) {
-        this.drag = { from: sq, el, startX: e.clientX, startY: e.clientY, moved: false, wasSelected };
+        if (el._slideTimer) {
+          clearTimeout(el._slideTimer);
+          el._slideTimer = null;
+        }
+        this.drag = {
+          from: sq,
+          el,
+          pointerId: e.pointerId,
+          isTouch: e.pointerType === 'touch',
+          startX: e.clientX,
+          startY: e.clientY,
+          moved: false,
+          wasSelected,
+          over: sq,
+        };
         e.preventDefault();
       }
     } else {
+      const hadSelection = Boolean(this.selected);
       this.selected = null;
       this.redrawHighlights();
+      if (hadSelection && movable) {
+        this.onIllegalMove?.({ from: null, to: sq });
+      }
     }
   }
 
   onPointerMove(e) {
     if (!this.drag) return;
     const d = this.drag;
-    if (!d.moved && Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < 4) return;
+    if (e.pointerId !== undefined && d.pointerId !== undefined && e.pointerId !== d.pointerId) return;
+
+    const threshold = d.isTouch ? 6 : 4;
+    if (!d.moved && Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < threshold) return;
+
+    const firstMove = !d.moved;
     d.moved = true;
     const r = this.el.getBoundingClientRect();
     const size = r.width / 8;
     d.el.classList.remove('anim');
     d.el.classList.add('dragging');
+    d.el.style.transition = 'none';
+    d.el.style.zIndex = '10';
+
     const px = ((e.clientX - r.left - size / 2) / size) * 100;
     const py = ((e.clientY - r.top - size / 2) / size) * 100;
-    d.el.style.transform = `translate(${px}%, ${py}%)`;
+
+    if (d.isTouch) {
+      // Lift dragged piece above the user's thumb while clamping near top edge so overflow:hidden doesn't clip it
+      const liftedY = Math.max(-22, py - 54);
+      d.el.style.transform = `translate(${px}%, ${liftedY}%) scale(1.18)`;
+    } else {
+      d.el.style.transform = `translate(${px}%, ${py}%) scale(1.05)`;
+    }
+
     const over = this.sqFromEvent(e);
-    if (over !== d.over) {
+    if (firstMove || over !== d.over) {
       d.over = over;
-      this.el.querySelector('.hl.drag-over')?.remove();
-      if (over) {
-        const h = div('hl drag-over');
-        const [x, y] = this.xy(over);
-        h.style.transform = `translate(${x * 100}%, ${y * 100}%)`;
-        this.hlLayer.appendChild(h);
-      }
+      this.renderDragTarget(over, d.isTouch, d.from);
     }
   }
 
@@ -332,17 +482,25 @@ export class Board {
     }
     if (!this.drag) return;
     const d = this.drag;
+    if (e.pointerId !== undefined && d.pointerId !== undefined && e.pointerId !== d.pointerId) return;
+
     this.drag = null;
-    this.el.querySelector('.hl.drag-over')?.remove();
+    this.clearDragGuides();
     d.el.classList.remove('dragging');
+    d.el.style.zIndex = '';
     const sq = this.sqFromEvent(e);
     if (d.moved) {
       const targets = (this.legal.get(d.from) || []).filter((m) => m.to === sq);
       if (sq && targets.length && this.canMove()) {
         this.tryMove(d.from, sq, targets, true);
       } else {
-        this.placeEl(d.el, d.from, false);
-        if (sq !== d.from) this.selected = null;
+        // Fast crisp snap-back if dropped on an invalid square; instant if released on origin
+        const returnAnim = Boolean(sq && sq !== d.from);
+        this.placeEl(d.el, d.from, returnAnim, 95);
+        if (sq !== d.from) {
+          this.selected = null;
+          if (sq && this.canMove()) this.onIllegalMove?.({ from: d.from, to: sq });
+        }
         this.redrawHighlights();
       }
     } else if (d.wasSelected) {
@@ -351,24 +509,30 @@ export class Board {
     }
   }
 
-  onPointerCancel() {
+  onPointerCancel(e) {
     this.rightStart = null;
     if (!this.drag) return;
+    if (e && e.pointerId !== undefined && this.drag.pointerId !== undefined && e.pointerId !== this.drag.pointerId) return;
     const d = this.drag;
     this.drag = null;
-    this.el.querySelector('.hl.drag-over')?.remove();
+    this.clearDragGuides();
     d.el.classList.remove('dragging');
+    d.el.style.zIndex = '';
     this.placeEl(d.el, d.from, false);
     this.redrawHighlights();
   }
 
   tryMove(from, to, targets, dropped = false) {
     this.selected = null;
+    const el = this.pieceEls.get(from);
     if (targets.some((m) => m.promotion)) {
-      const el = this.pieceEls.get(from);
       if (el && dropped) this.placeEl(el, to, false);
       this.showPromotion(from, to);
       return;
+    }
+    if (dropped) {
+      if (el) this.placeEl(el, to, false);
+      this.lastDropped = { from, to, at: performance.now() };
     }
     this.redrawHighlights();
     this.onMove?.({ from, to }, { dropped });
@@ -392,8 +556,10 @@ export class Board {
       b.className = 'promo-piece';
       b.style.backgroundImage = `url("${PIECES[color + p]}")`;
       b.addEventListener('pointerdown', (ev) => {
+        ev.preventDefault();
         ev.stopPropagation();
         this.hidePromotion();
+        this.lastDropped = { from, to, at: performance.now() };
         this.onMove?.({ from, to, promotion: p }, { dropped: true });
       });
       box.appendChild(b);
@@ -402,6 +568,7 @@ export class Board {
     cancel.className = 'promo-cancel';
     cancel.textContent = '✕';
     cancel.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
       ev.stopPropagation();
       this.hidePromotion();
       const el = this.pieceEls.get(from);
@@ -410,7 +577,10 @@ export class Board {
     down ? box.appendChild(cancel) : box.prepend(cancel);
     this.promoLayer.appendChild(box);
     this.promoLayer.onpointerdown = (ev) => {
-      if (ev.target === this.promoLayer) cancel.dispatchEvent(new PointerEvent('pointerdown'));
+      if (ev.target === this.promoLayer) {
+        ev.preventDefault();
+        cancel.dispatchEvent(new PointerEvent('pointerdown'));
+      }
     };
   }
 

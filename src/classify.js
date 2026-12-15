@@ -23,26 +23,32 @@ export function badgeSVG(cls, size = '100%') {
   let g;
   switch (c.glyph) {
     case 'star':
-      g = '<path d="M12 5.2l1.95 4.1 4.45.55-3.28 3.08.85 4.42L12 15.2l-3.97 2.15.85-4.42L5.6 9.85l4.45-.55z" fill="#fff"/>';
+      g = '<path d="M12 4.8l2.1 4.35 4.75.62-3.48 3.28.88 4.7L12 15.45l-4.25 2.3.88-4.7-3.48-3.28 4.75-.62z" fill="#fff"/>';
       break;
     case 'thumb':
-      g = '<path d="M7 11h2.2v6.4H7zM10.2 17.4V11l2.6-4.2c.3-.5 1.1-.4 1.3.2.1.3.1.6 0 .9L13.4 10h3.4c.8 0 1.4.8 1.2 1.6l-1.1 4.6c-.2.7-.8 1.2-1.5 1.2z" fill="#fff"/>';
+      g = '<path d="M6.8 11.2h2.4v6.6H6.8zM10.4 17.8v-6.6l2.6-4.4c.35-.55 1.2-.42 1.38.22.08.3.05.62-.04.92L13.5 10.2h3.55c.85 0 1.48.8 1.28 1.64l-1.12 4.7c-.2.74-.84 1.26-1.6 1.26z" fill="#fff"/>';
       break;
     case 'check':
-      g = '<path d="M7.2 12.4l3.1 3.1 6.5-6.6" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>';
+      g = '<path d="M7 12.4l3.2 3.3 6.8-7" stroke="#fff" stroke-width="2.9" fill="none" stroke-linecap="round" stroke-linejoin="round"/>';
       break;
     case 'book':
-      g = '<path d="M6.5 7.5c1.9-.6 3.9-.4 5.5.8 1.6-1.2 3.6-1.4 5.5-.8v9c-1.9-.6-3.9-.4-5.5.8-1.6-1.2-3.6-1.4-5.5-.8z" fill="#fff"/><path d="M12 8.3v9" stroke="' + c.color + '" stroke-width="1.1"/>';
+      g = '<path d="M6.2 7.3c2-.65 4.1-.4 5.8.85 1.7-1.25 3.8-1.5 5.8-.85v9.4c-2-.65-4.1-.4-5.8.85-1.7-1.25-3.8-1.5-5.8-.85z" fill="#fff"/><path d="M12 8.15v9.4" stroke="' + c.color + '" stroke-width="1.3"/>';
       break;
     case 'x':
-      g = '<path d="M8.4 8.4l7.2 7.2M15.6 8.4l-7.2 7.2" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>';
+      g = '<path d="M8.1 8.1l7.8 7.8M15.9 8.1l-7.8 7.8" stroke="#fff" stroke-width="2.9" stroke-linecap="round"/>';
+      break;
+    case '!!':
+      g = '<rect x="7.4" y="5.7" width="2.9" height="8.2" rx="1.45" fill="#fff"/><circle cx="8.85" cy="17.1" r="1.6" fill="#fff"/><rect x="13.7" y="5.7" width="2.9" height="8.2" rx="1.45" fill="#fff"/><circle cx="15.15" cy="17.1" r="1.6" fill="#fff"/>';
+      break;
+    case '!':
+      g = '<rect x="10.4" y="5.4" width="3.2" height="8.8" rx="1.6" fill="#fff"/><circle cx="12" cy="17.3" r="1.75" fill="#fff"/>';
       break;
     default: {
-      const fs = c.glyph.length > 1 ? 10.5 : 13;
-      g = `<text x="12" y="12.4" text-anchor="middle" dominant-baseline="central" font-family="Inter, Arial, sans-serif" font-weight="800" font-size="${fs}" fill="#fff" letter-spacing="-0.6">${c.glyph}</text>`;
+      const fs = c.glyph.length > 1 ? 11.2 : 14.5;
+      g = `<text x="12" y="12.5" text-anchor="middle" dominant-baseline="central" font-family="Montserrat, Inter, system-ui, sans-serif" font-weight="900" font-size="${fs}" fill="#fff" letter-spacing="-0.7">${c.glyph}</text>`;
     }
   }
-  return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-label="${c.ko}"><circle cx="12" cy="12.8" r="11" fill="rgba(0,0,0,.25)"/><circle cx="12" cy="12" r="11" fill="${c.color}"/>${g}</svg>`;
+  return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-label="${c.ko}"><circle cx="12" cy="12" r="11.4" fill="rgba(255,255,255,0.92)"/><circle cx="12" cy="12" r="10.3" fill="${c.color}"/>${g}</svg>`;
 }
 
 /** Win probability (0-100) for WHITE (lichess model). ev = { cp, mate, winner } */

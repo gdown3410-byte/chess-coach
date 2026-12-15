@@ -13,13 +13,18 @@ import {
 import {
   playSound, setSound, setVoice, unlockAudio, speakCoach, stopVoice, isSpeaking, preloadVoiceClips,
 } from './sound.js';
+import { ICONS } from './icons.js';
 import { PIECES } from './data/pieces.js';
 import OPENINGS from './data/openings.json';
 
 // ---------------------------------------------------------------------------
 // Configuration
 // ---------------------------------------------------------------------------
-const ANALYSIS = { depth: 16, multipv: 3, movetime: 4000 };
+// Asymmetric fast profiles: MultiPV 2 (~300ms) while user thinks, MultiPV 1 (~66-180ms) on reply,
+// plus background pondering of top 2 candidate moves for 0ms cache hits.
+const ANALYSIS_BEFORE = { depth: 12, multipv: 2, movetime: 450 };
+const ANALYSIS_AFTER = { depth: 12, multipv: 1, movetime: 350 };
+const ANALYSIS_PONDER = { depth: 11, multipv: 1, movetime: 300, background: true };
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const PRELOAD_CLIPS = ['greet_w_1', 'greet_w_2', 'greet_b_1', 'greet_b_2', 'book_generic_1', 'best_1', 'coach_book'];
 
@@ -36,18 +41,18 @@ const LEVELS = [
   { elo: 800, label: '초급+', depth: 4, multipv: 6, tol: 7, random: 0.04 },
   { elo: 1000, label: '중급', depth: 6, multipv: 5, tol: 4.5, random: 0.02 },
   { elo: 1200, label: '중급+', depth: 8, multipv: 4, tol: 2.5, random: 0.01 },
-  { elo: 1400, label: '클럽', uci: true, movetime: 700 },
-  { elo: 1600, label: '클럽+', uci: true, movetime: 800 },
-  { elo: 1800, label: '상급', uci: true, movetime: 900 },
-  { elo: 2000, label: '전문가', uci: true, movetime: 1000 },
-  { elo: 2200, label: '마스터', uci: true, movetime: 1100 },
-  { elo: 2500, label: '그랜드마스터', uci: true, movetime: 1200 },
-  { elo: 3000, label: '최대 강도', max: true, movetime: 1500 },
+  { elo: 1400, label: '클럽', uci: true, movetime: 300 },
+  { elo: 1600, label: '클럽+', uci: true, movetime: 360 },
+  { elo: 1800, label: '상급', uci: true, movetime: 420 },
+  { elo: 2000, label: '전문가', uci: true, movetime: 500 },
+  { elo: 2200, label: '마스터', uci: true, movetime: 600 },
+  { elo: 2500, label: '그랜드마스터', uci: true, movetime: 700 },
+  { elo: 3000, label: '최대 강도', max: true, movetime: 900 },
 ];
 
 const SETTINGS_KEY = 'coach-settings-v1';
 const settings = Object.assign(
-  { evalBar: true, threats: false, badges: true, pause: true, sound: true, voice: true },
+  { evalBar: true, threats: false, badges: true, pause: true, sound: true, voice: true, boardTheme: 'green' },
   JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'),
 );
 const saveSettings = () => localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
@@ -163,28 +168,42 @@ function queueOrSayCoachMove(text, token, { urgent = false, voiceId = null } = {
   sayCoach(text, { kind: 'coach-move', voiceId });
 }
 
+function hydrateIcons() {
+  document.querySelectorAll('[data-icon]').forEach((el) => {
+    const svg = ICONS[el.dataset.icon];
+    if (svg) el.innerHTML = svg;
+  });
+}
+
+function applyBoardTheme(theme = settings.boardTheme || 'green') {
+  const valid = ['green', 'brown', 'blue'].includes(theme) ? theme : 'green';
+  settings.boardTheme = valid;
+  const app = $('#app');
+  if (app) {
+    app.classList.remove('theme-green', 'theme-brown', 'theme-blue');
+    app.classList.add(`theme-${valid}`);
+  }
+  document.querySelectorAll('.theme-btn[data-theme]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.theme === valid);
+  });
+}
+
 function syncVoiceUI() {
   const on = Boolean(settings.voice);
+  const svg = on ? ICONS.voiceOn : ICONS.voiceOff;
   const topBtn = $('#btn-voice-top');
   if (topBtn) {
-    topBtn.textContent = on ? '🔊' : '🔇';
+    topBtn.innerHTML = svg;
     topBtn.classList.toggle('is-on', on);
     topBtn.setAttribute('aria-pressed', String(on));
   }
-  const dockBtn = $('#dock-voice');
-  const dockIco = $('#dock-voice-ico');
-  if (dockBtn) {
-    dockBtn.classList.toggle('is-on', on);
-    dockBtn.setAttribute('aria-pressed', String(on));
-  }
-  if (dockIco) dockIco.textContent = on ? '🔊' : '🔇';
 
   const voiceToggleInput = document.querySelector('[data-setting="voice"]');
   if (voiceToggleInput) voiceToggleInput.checked = on;
 
   const bubToggle = document.querySelector('#bubble [data-action="toggle-voice"]');
   if (bubToggle) {
-    bubToggle.textContent = on ? '🔊' : '🔇';
+    bubToggle.innerHTML = svg;
     bubToggle.classList.toggle('is-on', on);
     bubToggle.classList.toggle('is-off', !on);
   }
@@ -235,7 +254,7 @@ function toggleMobileSheet() {
 }
 
 // ---------------------------------------------------------------------------
-// Engine helpers
+// Engine helpers (fast asymmetric MultiPV + background pondering)
 // ---------------------------------------------------------------------------
 function terminalOf(fen) {
   const ch = new Chess(fen);
@@ -244,30 +263,70 @@ function terminalOf(fen) {
   return null;
 }
 
-function analyzePos(fen) {
-  if (cache.has(fen)) return cache.get(fen);
+function analyzePos(fen, opts = ANALYSIS_BEFORE) {
+  const reqMpv = opts.multipv || 1;
+  const cached = cache.get(fen);
+  if (cached && cached.multipv >= reqMpv) {
+    if (!opts.background && cached.background) {
+      // Upgrade a running background ponder to foreground if needed
+      cached.background = false;
+    }
+    return cached.promise;
+  }
+
   const term = terminalOf(fen);
   let p;
   if (term) {
     p = Promise.resolve({ terminal: term, lines: [] });
   } else {
     p = analysisEngine.analyze(fen, {
-      ...ANALYSIS,
+      ...opts,
       onInfo: (e) => {
-        if (currentFen() === fen && e.depth >= 8) {
+        if (currentFen() === fen && e.depth >= 7) {
           S.liveEval = { fen, ev: lineEval(e) };
           renderEval();
         }
       },
     });
   }
-  p = p.then((r) => {
-    results.set(fen, r);
-    if (currentFen() === fen) renderEval();
+
+  const entry = { multipv: reqMpv, background: Boolean(opts.background), promise: null };
+  entry.promise = p.then((r) => {
+    if (r && r.cancelled && (!r.lines || !r.lines.length)) {
+      if (cache.get(fen) === entry) cache.delete(fen);
+      return r;
+    }
+    if (r && (r.terminal || (r.lines && r.lines.length))) {
+      const prev = results.get(fen);
+      if (!prev || (r.lines?.length || 0) >= (prev.lines?.length || 0)) {
+        results.set(fen, r);
+      }
+      if (currentFen() === fen) renderEval();
+    }
     return r;
   });
-  cache.set(fen, p);
-  return p;
+  cache.set(fen, entry);
+  return entry.promise;
+}
+
+/** Speculatively pre-analyze top 2 candidate user moves while the user thinks. */
+async function ponderTopMoves(fen, before, token) {
+  if (!before?.lines?.length) return;
+  const candidates = before.lines.slice(0, 2).map((l) => l.pv?.[0]).filter(Boolean);
+  for (const uci of candidates) {
+    if (token !== S.token || S.phase !== 'user' || S.game.fen() !== fen) return;
+    let nextFen;
+    try {
+      const ch = new Chess(fen);
+      ch.move(uciToObj(uci));
+      nextFen = ch.fen();
+    } catch {
+      continue;
+    }
+    if (cache.has(nextFen) || terminalOf(nextFen)) continue;
+    const res = await analyzePos(nextFen, ANALYSIS_PONDER);
+    if (res?.cancelled) return;
+  }
 }
 
 function evalOf(fen) {
@@ -410,9 +469,10 @@ function startGame({ coachKey, levelIdx, color }) {
 function startUserTurn(token) {
   const fen = S.game.fen();
   render();
-  analyzePos(fen).then(() => {
-    if (token !== S.token) return;
+  analyzePos(fen, ANALYSIS_BEFORE).then((before) => {
+    if (token !== S.token || S.phase !== 'user' || S.game.fen() !== fen) return;
     if (settings.threats) computeThreat(fen, token);
+    ponderTopMoves(fen, before, token);
   });
 }
 
@@ -432,6 +492,7 @@ async function onUserMove(mv, meta = {}) {
   clearQueuedCallout();
   const entry = { move, san: move.san, color: S.userColor, fenBefore, fenAfter: S.game.fen() };
   S.history.push(entry);
+  const idx = S.history.length - 1;
   S.viewPly = S.history.length;
   S.hint = 0;
   S.threat = null;
@@ -441,16 +502,63 @@ async function onUserMove(mv, meta = {}) {
   playSound(soundFor(move, S.game, true));
   const over = gameResult(S.game);
   S.phase = over ? 'over' : 'coach';
-  setBubble({ thinking: true });
-  render();
 
-  // let the coach think in parallel with the analysis
+  // Start the coach's reply calculation immediately in parallel
   if (!over) S.bot = { fen: entry.fenAfter, promise: chooseBotMove(entry.fenAfter, S.level) };
   const t0 = performance.now();
 
-  const [before, after] = await Promise.all([analyzePos(fenBefore), analyzePos(entry.fenAfter)]);
+  // Instant Opening Book Fast-Path (<10ms, zero waiting on Stockfish!)
+  const bookHit = !over && S.history.length <= 16 && OPENINGS[epd(entry.fenAfter)];
+  if (bookHit) {
+    analysisEngine.cancelBackground();
+    const op = openingFor(S.history.length);
+    const cachedBefore = results.get(fenBefore) || { lines: [] };
+    const cachedAfter = results.get(entry.fenAfter) || { lines: [] };
+    entry.cls = 'book';
+    entry.accuracy = 100;
+    entry.res = { cls: 'book', loss: 0, wpBefore: 50, wpAfter: 50, isTop: true, bestUci: move.from + move.to + (move.promotion || '') };
+    entry.feedback = explainUserMove({
+      cls: 'book',
+      color: S.userColor,
+      fenBefore,
+      move,
+      before: cachedBefore,
+      after: cachedAfter,
+      opening: op?.name,
+      ply: S.history.length,
+      coachKey: S.coachKey,
+      history: S.history,
+    });
+    showEntryFeedback(idx);
+    render();
+    sayCoach(`${entry.san}, ${entry.feedback.label}. ${entry.feedback.text}`, {
+      kind: 'user-feedback',
+      voiceId: entry.feedback.voiceId,
+    });
+    // Quietly update eval bar in background without delaying play
+    analyzePos(entry.fenAfter, { ...ANALYSIS_AFTER, background: true });
+    await sleep(260);
+    if (token !== S.token) return;
+    coachTurn(token);
+    return;
+  }
+
+  // Cancel any background ponder/threat search and snap fenBefore if it already reached depth >= 9
+  analysisEngine.cancelBackground();
+  analysisEngine.stopIfDepthReached(fenBefore, 9);
+
+  // Only show typing indicator if we actually need to wait (skip flicker on 0ms ponder cache hit!)
+  const alreadyCached = results.has(fenBefore) && results.has(entry.fenAfter);
+  if (!alreadyCached) {
+    setBubble({ thinking: true });
+    render();
+  }
+
+  const [before, after] = await Promise.all([
+    analyzePos(fenBefore, ANALYSIS_BEFORE),
+    analyzePos(entry.fenAfter, ANALYSIS_AFTER),
+  ]);
   if (token !== S.token) return;
-  const idx = S.history.length - 1;
   classifyEntry(idx, before, after);
   const op = openingFor(S.history.length);
   entry.feedback = explainUserMove({
@@ -494,7 +602,7 @@ async function onUserMove(mv, meta = {}) {
     return;
   }
   const elapsed = performance.now() - t0;
-  await sleep(Math.max(0, 700 - elapsed));
+  await sleep(Math.max(0, 260 - elapsed));
   if (token !== S.token) return;
   coachTurn(token);
 }
@@ -509,7 +617,7 @@ async function coachTurn(token) {
   else uci = await chooseBotMove(fen, S.level);
   S.bot = null;
   if (token !== S.token) return;
-  await sleep(Math.max(0, (S.history.length < 2 ? 500 : 350) - (performance.now() - t0)));
+  await sleep(Math.max(0, (S.history.length < 2 ? 260 : 140) - (performance.now() - t0)));
   if (token !== S.token) return;
 
   const fenBefore = fen;
@@ -555,35 +663,40 @@ async function coachTurn(token) {
   }
 
   if (over) {
-    await Promise.all([analyzePos(fenBefore), analyzePos(entry.fenAfter)]);
+    await Promise.all([analyzePos(fenBefore, ANALYSIS_BEFORE), analyzePos(entry.fenAfter, ANALYSIS_AFTER)]);
     return finishGame(over);
   }
   startUserTurn(token);
-  // classify coach move once the position is analysed (also enables "Miss" detection)
-  const [before, after] = await Promise.all([analyzePos(fenBefore), analyzePos(entry.fenAfter)]);
-  if (token !== S.token) return;
-  classifyEntry(idx, before, after);
-  if (entry.res.loss >= 0.15) {
-    const slipTalk = explainCoachMoveWithVoice({
-      fenBefore,
-      move,
-      coachColor: S.coachColor,
-      coachLoss: entry.res.loss,
-      coachKey: S.coachKey,
-      ply: idx + 1,
-    });
-    entry.comment = slipTalk.text;
-    entry.commentVoiceId = slipTalk.voiceId;
-    if (idx === 0) {
-      setBubble({ subtag: `코치의 첫 수 · ${entry.san}`, text: entry.comment, voiceId: entry.commentVoiceId });
-    } else if (S.coachNote?.idx === idx) {
-      S.coachNote.text = entry.comment;
-      S.coachNote.voiceId = entry.commentVoiceId;
-      renderBubble();
+  // Classify coach move once fenAfter is analysed (for "Miss" detection & coach slip callouts)
+  const [before, after] = await Promise.all([
+    analyzePos(fenBefore, { ...ANALYSIS_AFTER, background: true }),
+    analyzePos(entry.fenAfter, ANALYSIS_BEFORE),
+  ]);
+  if (token !== S.token || before?.cancelled || after?.cancelled) return;
+  if (before?.lines?.length && after?.lines?.length) {
+    classifyEntry(idx, before, after);
+    if (entry.res.loss >= 0.15) {
+      const slipTalk = explainCoachMoveWithVoice({
+        fenBefore,
+        move,
+        coachColor: S.coachColor,
+        coachLoss: entry.res.loss,
+        coachKey: S.coachKey,
+        ply: idx + 1,
+      });
+      entry.comment = slipTalk.text;
+      entry.commentVoiceId = slipTalk.voiceId;
+      if (idx === 0) {
+        setBubble({ subtag: `코치의 첫 수 · ${entry.san}`, text: entry.comment, voiceId: entry.commentVoiceId });
+      } else if (S.coachNote?.idx === idx) {
+        S.coachNote.text = entry.comment;
+        S.coachNote.voiceId = entry.commentVoiceId;
+        renderBubble();
+      }
+      queueOrSayCoachMove(entry.comment, token, { urgent: true, voiceId: entry.commentVoiceId });
     }
-    queueOrSayCoachMove(entry.comment, token, { urgent: true, voiceId: entry.commentVoiceId });
+    render();
   }
-  render();
 }
 
 function retryFrom(idx, retryObj) {
@@ -690,10 +803,14 @@ async function computeThreat(fen, token) {
   try { new Chess(nullFen); } catch { return; }
   let p = threatCache.get(nullFen);
   if (!p) {
-    p = analysisEngine.analyze(nullFen, { depth: 12, multipv: 1 });
+    p = analysisEngine.analyze(nullFen, { depth: 10, multipv: 1, movetime: 250, background: true });
     threatCache.set(nullFen, p);
   }
-  const [r, cur] = await Promise.all([p, analyzePos(fen)]);
+  const [r, cur] = await Promise.all([p, analyzePos(fen, ANALYSIS_BEFORE)]);
+  if (r?.cancelled) {
+    threatCache.delete(nullFen);
+    return;
+  }
   if (token !== S.token || S.game.fen() !== fen) return;
   const t = r.lines[0];
   if (!t || !cur.lines[0]) return;
@@ -738,8 +855,8 @@ function renderBubble() {
   const b = bubble;
   const toolsHtml = `
     <div class="bubble-tools">
-      <button class="bub-tool" type="button" data-action="replay-voice" title="설명 다시 듣기" aria-label="설명 다시 듣기">↺</button>
-      <button class="bub-tool ${settings.voice ? 'is-on' : 'is-off'}" type="button" data-action="toggle-voice" title="코치 음성 켜기/끄기" aria-label="코치 음성 켜기/끄기">${settings.voice ? '🔊' : '🔇'}</button>
+      <button class="bub-tool" type="button" data-action="replay-voice" title="설명 다시 듣기" aria-label="설명 다시 듣기">${ICONS.replay}</button>
+      <button class="bub-tool ${settings.voice ? 'is-on' : 'is-off'}" type="button" data-action="toggle-voice" title="코치 음성 켜기/끄기" aria-label="코치 음성 켜기/끄기">${settings.voice ? ICONS.voiceOn : ICONS.voiceOff}</button>
     </div>`;
 
   let html = '';
@@ -755,7 +872,7 @@ function renderBubble() {
     if (b.cls) {
       headInner = `<span class="bubble-badge">${badgeSVG(b.cls)}</span><span class="bubble-label" style="color:${CLASSES[b.cls].color}">${escapeHtml(b.san)} · ${escapeHtml(b.label)}</span>`;
     } else if (b.hint) {
-      headInner = '<span class="bubble-hint-tag">💡 코치 힌트</span>';
+      headInner = `<span class="bubble-hint-tag"><span class="hint-svg">${ICONS.hint}</span>코치 힌트</span>`;
     } else {
       headInner = `<span class="bubble-subtag">${escapeHtml(b.subtag || S.coach.name)}</span>`;
     }
@@ -1351,6 +1468,14 @@ document.querySelectorAll('[data-setting]').forEach((inp) => {
     render();
   });
 });
+document.querySelectorAll('.theme-btn[data-theme]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    unlockAudio();
+    applyBoardTheme(btn.dataset.theme);
+    saveSettings();
+  });
+});
+
 $('#btn-settings').addEventListener('click', () => $('#settings').classList.toggle('open'));
 
 if (mobileQuery.addEventListener) {
@@ -1364,6 +1489,8 @@ if (mobileQuery.addEventListener) {
 // Boot
 // ---------------------------------------------------------------------------
 function boot() {
+  hydrateIcons();
+  applyBoardTheme(settings.boardTheme);
   const boardEl = $('#board');
   boardEl.addEventListener('pointerdown', () => unlockAudio(), { passive: true });
   board = new Board(boardEl, {
